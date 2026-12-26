@@ -1,0 +1,178 @@
+# Lumi — Local Desktop Assistant · Milestone 1
+
+Lumi is a local-first React 19 / TypeScript interface backed by FastAPI, SQLAlchemy, SQLite and Alembic. M1 provides the backend connection screen, account login and registration, application shell, connection status, runtime settings, and light/dark/system theme. Features from later milestones are clearly disabled in navigation until implemented.
+
+## 1. Getting started
+
+Lumi uses a self-contained client/server directory structure. Run the setup instructions from the project root. Keep the versioned migration configuration under `server/migrations/` in source control. Generated environments, SQLite databases, build outputs, caches, logs and `.env` are excluded from source control. Registration creates a local account.
+
+### Prerequisites
+
+- Python 3.11 or newer (on Windows, ensure `python --version` works).
+- Node.js 20.19+ or a supported newer LTS release and npm.
+- PowerShell (Windows). For macOS/Linux see the manual commands below.
+- One-time package installation requires registry access. Running Lumi afterwards is local-only. Browser tests also require locally installed Playwright Chromium.
+
+### Original assets
+
+Place your supplied original icons, illustrations, brand files and `tokens.css` in the root `assets/icons`, `assets/illustrations`, `assets/brand`, and `assets/tokens` directories. Keep filenames and contents unchanged; the central Vite asset loader discovers the files dynamically. Restart Vite (or rebuild) after adding them. Images and icons are never downloaded by the application. Until you add the originals, the UI displays text instead of missing icons/logo, and uses the exact preview colour declarations extracted from the supplied UI design document. The preview file is not the original token pack. Inter is requested from local system fonts; exact Inter rendering requires it to be installed locally or supplied as an authorized local font. No external fonts are fetched.
+
+## 2. Windows setup from the project root
+
+Open PowerShell in this project directory and run:
+
+```powershell
+python scripts/setup_env.py
+python -m venv server/.venv
+& ./server/.venv/Scripts/python.exe -m pip install -r server/requirements-dev.txt
+cd client
+npm install
+cd ..
+```
+
+Alternatively, `powershell -ExecutionPolicy Bypass -File scripts/setup.ps1` performs these setup steps, with no change to system-wide execution policy. Setup generates random local secrets in `.env` without printing them. Do not commit that file. Retain the generated `package-lock.json` and use `npm ci` for subsequent installations.
+
+For macOS/Linux substitute `python3` for `python` and `server/.venv/bin/python` for `server/.venv/Scripts/python.exe`.
+
+## 3. Alembic — initialize the fresh database yourself
+
+From the project root:
+
+```powershell
+cd server
+& ./.venv/Scripts/python.exe -m alembic upgrade head
+& ./.venv/Scripts/python.exe -m alembic current
+```
+
+`upgrade head` applies the included versioned schema. The local DB is generated under `server/data/`. Do not run `alembic init migrations` because migration initialization is already provided.
+
+When you add or update a SQLAlchemy model in a future milestone:
+
+```powershell
+& ./.venv/Scripts/python.exe -m alembic revision --autogenerate -m "describe schema change"
+# Review generated revision before applying it.
+& ./.venv/Scripts/python.exe -m alembic upgrade head
+```
+
+To test a downgrade on a **disposable test database only** (downgrading can delete real data): `python -m alembic downgrade -1`. The integration test uses a temporary SQLite database and verifies upgrade/downgrade automatically.
+
+## 4. Start Lumi
+
+Terminal 1 (project root):
+
+```powershell
+cd server
+& ./.venv/Scripts/python.exe -m app.run
+```
+
+Terminal 2 (project root):
+
+```powershell
+cd client
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. The backend is `http://127.0.0.1:8000` by default. Swagger API documentation is `http://127.0.0.1:8000/docs` and schema is `/openapi.json`. Swagger assets are served by the backend locally. Open `.env` in a local text editor and enter the **LOCAL_API_TOKEN** value in Connect. JWT_SECRET is server-only. If the port changes, use the new address in Connect. `API_HOST` must remain loopback.
+
+1. Connect with your local backend address and token.
+2. Choose Create an account and register using your real local account details.
+3. Sign in, navigate to Settings, test connection and change safe settings.
+4. Optional: configure a model using the provider-neutral LLM settings below and restart the server. M1 reports whether the configuration is complete; it does not invoke a model.
+
+## 5. Architecture and API
+
+```text
+assets/                        original supplied assets, single source
+client/src/
+  app/                         Redux store, RTK Query, global state
+  components/                  atoms → molecules → organisms → templates
+  modules/                     feature validation and related logic
+  pages/                       route-level screens
+  styles/                      global styles and documented preview tokens
+  types/                       manually written API contracts
+  utils/                       asset discovery, local address validation
+server/app/
+  config/                      app, security, CORS, logging configuration
+  db/                          SQLAlchemy engine, session, Base
+  modules/                     controller/service/repository per feature
+  models/                      shared SQLAlchemy database entities
+  schemas/                     Pydantic validation and response contracts
+  errors/                      custom exceptions and centralized handlers
+  middleware/                  request IDs, redacted request logging
+  utils/                       JWT and password hashing
+server/migrations/             Alembic source revisions
+server/tests/                  unit and integration tests
+client/tests/                  Vitest and Playwright tests
+scripts/                       portable environment and installation helpers
+docs/                          M1 requirement traceability
+```
+
+| Endpoint | Authentication | Purpose |
+| --- | --- | --- |
+| GET `/api/connection` | Local API token | Validate connection and report missing LLM key |
+| POST `/api/auth/register` | Local API token | Create user account |
+| POST `/api/auth/login` | Local API token | Return an expiring JWT |
+| POST `/api/auth/logout` | Local API token + JWT | Revoke the current session |
+| GET `/api/users/me` | Local API token + JWT | Current account |
+| GET/PATCH `/api/settings` | Local API token + JWT | Read/update safe runtime settings |
+| POST `/api/settings/folder` | Local API token + JWT | Open a native directory chooser without saving changes |
+
+All requests use one RTK Query base layer with a loopback-only URL allowlist, token headers, abort signals, bounded timeouts, no redirects and friendly error mapping. The local API token is kept in browser sessionStorage (cleared by Forget this token; not in URLs/logs). JWT is held in application memory, so page reload requires sign-in again. Redux DevTools are disabled to avoid exposing sensitive action data. Argon2 password hashing, normalized unique email, backend validation, JWT signature/expiry verification, session revocation and a single-process login rate limit are included. Use only trusted local browser extensions and bind only to loopback. Do not expose this local app on a public interface. Multi-user network deployment would need separate security review, TLS, distributed rate limiting and managed secret handling.
+
+## 6. Configuration and logging
+
+### LLM configuration
+
+Model configuration is independent of the local application access token and JWT secret. The server does not hardcode a provider, key, endpoint or model.
+
+| Environment variable | Purpose |
+| --- | --- |
+| `LLM_PROVIDER` | Provider identifier used by the model gateway |
+| `LLM_BASE_URL` | Base URL of the selected model API/server |
+| `LLM_API_KEY` | API credential, if required |
+| `LLM_MODEL` | Model identifier understood by the provider |
+| `LLM_FALLBACK_MODELS` | JSON array of fallback model identifiers |
+| `LLM_API_KEY_REQUIRED` | `true` for authenticated APIs, `false` for a trusted local server that requires no key |
+
+Specify values for the selected provider in `.env`. Model availability and protocol-specific adapters will be implemented with the model gateway in a later milestone; setting a URL alone does not make arbitrary provider protocols compatible. M1 never sends the credential to the frontend or contacts a model API.
+
+`.env.example` lists supported values. The Settings screen validates and saves allowlisted non-secret settings. Settings with source `file` are persisted to `server/data/settings.json`. Safe settings already defined in `.env` are updated in that file; API port and data folder are also saved there and marked restart pending until the backend restarts. The API never exposes or updates credentials through this endpoint. Process environment and command-line overrides take precedence and are read-only in the UI. Launch with `python -m app.run --port 8001` for an optional command-line port override. Changing the data folder chooses the settings/data location for the next launch; it does not move existing files or change `DATABASE_URL`. Max parallel jobs is stored for the future jobs milestone; no scheduler is started in M1. The briefing time is configured now; actual reminders are later scope. The browser uses the configured request timeout for normal calls, with the M1 connect test capped at eight seconds.
+
+Press Ctrl+K (or Cmd+K) to open the command palette. Search available commands, use arrow keys to navigate, Enter to execute and Escape to close. The header displays the local connection address and today's USD usage; M1 does not invoke models, so its usage is zero. Registration checks email availability through the local authenticated API after a short debounce, while the server remains authoritative for duplicate accounts. New passwords must have at least 12 characters, uppercase and lowercase letters, a digit and a special character. Existing users can still sign in with their original passwords.
+
+The command palette also searches individual runtime settings and focuses the selected field. For Data folder, use **Browse** to open the operating system's folder chooser on the backend host. The chooser requires a desktop session and Python's Tkinter support. If it is unavailable, enter the path manually. A selected directory is staged in the form until Save changes is pressed; the new data folder applies after restarting the backend.
+
+Request IDs, route templates, response status and duration appear in rotating `server/logs/app.log` and the console. Request bodies, headers, query values, tokens, passwords and LLM keys are deliberately not logged. If requests fail, use the request ID and status to troubleshoot.
+
+## 7. Test, lint and build
+
+Backend from `server/`:
+
+```powershell
+& ./.venv/Scripts/python.exe -m pytest -q --cov=app --cov-report=term-missing
+& ./.venv/Scripts/python.exe -m ruff check app tests
+```
+
+Client from `client/`:
+
+```powershell
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+Tests do not require an LLM or internet after dependencies and Chromium are installed. Backend tests use isolated temporary databases. The browser E2E test mocks responses from the permitted local backend, verifies bad connection/token, registration, login and the no-external-request condition. A release requires the full suite, client build and a live integration smoke test to pass. See `docs/VERIFICATION.md` for the current verification status.
+
+## 8. Troubleshooting
+
+- **Token rejected:** compare `.env` LOCAL_API_TOKEN with your entry (no trailing spaces). Restart backend if you changed the token.
+- **Backend unreachable:** ensure backend terminal is running, use correct address/port and run migrations first. Verify CORS allows `http://127.0.0.1:5173`.
+- **Slow reply:** use cancel or retry; timeout is distinct from offline.
+- **LLM key missing:** set `LLM_API_KEY` in `.env` and restart; no key is necessary for M1 tests. Complete `LLM_PROVIDER`, `LLM_BASE_URL` and `LLM_MODEL` as appropriate.
+- **Missing tables:** run `alembic upgrade head` from `server/`.
+- **Missing original icons or logo:** copy originals into `assets/`, restart/rebuild. Text labels remain usable. No invented SVGs are included.
+- **Changed configuration:** restart server for fields marked Needs restart. Reconnect with the new address if the API port changes. Run `npm run build` again after changing asset files.
+
+See `docs/M1_REQUIREMENTS.md` for what is in scope, decisions and current verification limitations.

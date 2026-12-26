@@ -1,0 +1,3 @@
+.input { width:100%; min-height:42px; padding:9px 12px; background:var(--bg-surface); color:var(--text); border:1px solid var(--border-strong); border-radius:8px; }
+.input[aria-invalid=true] { border-color:var(--error-inline); }
+.input:disabled { opacity:.65; }

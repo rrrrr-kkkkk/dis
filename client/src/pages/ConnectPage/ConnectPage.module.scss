@@ -1,0 +1,5 @@
+.page { min-height:100vh; display:grid; place-items:center; padding:24px; }
+.card { display:grid; gap:16px; width:100%; max-width:480px; padding:32px; background:var(--bg-surface); border:1px solid var(--border); border-radius:16px; }
+.card p { color:var(--text-2); }
+.token { display:flex; gap:8px; }
+.token input { min-width:0; }

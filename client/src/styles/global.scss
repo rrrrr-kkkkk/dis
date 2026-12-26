@@ -1,0 +1,16 @@
+@use './preview-tokens.css';
+:root { --error-inline:var(--error-text); --warning-inline:var(--warning-text); --success-inline:var(--success-text); }
+* { box-sizing: border-box; }
+:root { font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: var(--text); background: var(--bg-base); font-size: 14px; line-height: 22px; color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; --bg-base: var(--dark-bg-base); --bg-surface: var(--dark-bg-surface); --bg-sunken: var(--dark-bg-sunken); --border: var(--dark-border); --border-strong: var(--dark-border-strong); --text: var(--dark-text); --text-2: var(--dark-text-2); --text-3: var(--dark-text-3); --primary-text: var(--teal-300); --primary-soft: var(--teal-800); --error-inline:var(--error-bg); --warning-inline:var(--warning-bg); --success-inline:var(--success-bg); }
+body { margin: 0; min-width: 320px; }
+button,input,select { font: inherit; }
+button,a,input,select { outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--focus); }
+a { color: var(--primary-text); }
+h1,h2,h3,p { margin: 0; }
+h1 { font-size: 28px; line-height: 36px; font-weight: 700; }
+h2 { font-size: 21px; line-height: 28px; }
+h3 { font-size: 16px; line-height: 24px; }
+::selection { background: var(--primary-soft); color: var(--text); }
+@media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:0.01ms!important; transition-duration:0.01ms!important; scroll-behavior:auto!important; } }
