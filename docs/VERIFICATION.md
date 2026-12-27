@@ -4,7 +4,7 @@
 
 - Backend: 19 pytest tests passed, covering local-token validation, JWT creation and revocation, expiry and legacy-token rejection, session rate limiting, settings persistence, environment updates, native folder chooser endpoint (mocked dialog), local connection and Alembic migration roundtrip with legacy data preservation and schema comparison.
 - Backend lint: Ruff passed.
-- Frontend: 20 Vitest tests passed, covering local-only API requests, token validation, direct Connect-to-Settings flow, session-only storage, expired-session handling, atomic Button, command aliases and keyboard command selection.
+- Frontend: 26 Vitest tests passed, covering local-only API requests, token validation, direct Connect-to-Settings flow, session-only JWT storage, startup verification without issuing a new JWT, expired-session handling, offline retry, forgetting credentials, disconnect, atomic Button, command aliases and keyboard command selection.
 - Frontend lint: ESLint passed.
 - Production build: TypeScript strict checking and Vite build passed.
 

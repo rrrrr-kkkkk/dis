@@ -26,7 +26,7 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
   const navigate = useNavigate();
   const { connection, info } = useAppSelector(state => state.global);
   const statusState = apiSlice.endpoints.status.useQueryState(undefined);
-  const status = useStatusQuery(undefined, { pollingInterval: statusState.isError ? 5000 : 15000, refetchOnMountOrArgChange: true });
+  const status = useStatusQuery(undefined, { pollingInterval: statusState.isError ? 5000 : 15000, refetchOnMountOrArgChange: 15 });
   const [logout, {isLoading: disconnecting}] = useLogoutMutation();
   const endingSession = useRef(false);
   const [details, setDetails] = useState(false);

@@ -13,7 +13,7 @@ Source: `Local Desktop Assistant_ The User Interface.pdf`, pages 1–4; `Lumi UI
 | Runtime settings and restart tags | settings controller/service and SettingsPage | settings integration test |
 | No requests outside own backend/local client | local address allowlist, no remote assets, browser request guard | API unit and E2E tests |
 | Local token-based session (user addition) | ConnectPage, auth controller/service/repository, local session model | token validation, session API, browser flow |
-| JWT and disconnect | JWT utils, local session DB, require_session | protected route and revocation tests |
+| JWT, startup verification and disconnect | JWT utils, local session DB, require_session, SessionGate | protected route, reload verification and revocation tests |
 | Alembic migrations | migrations/env and versioned revisions | upgrade/downgrade test |
 | Log rotation and structured errors | logging_config, request middleware, exception handlers | log inspection, request ID/API tests |
 | Optional theme | Light/Dark/System selection | visual check |
@@ -21,7 +21,7 @@ Source: `Local Desktop Assistant_ The User Interface.pdf`, pages 1–4; `Lumi UI
 ## Decisions and boundaries
 
 - The user approved FastAPI, SQLite, SQLAlchemy, Alembic and React TypeScript. React 19, RTK Query, RHF, Zod and SCSS modules follow the supplied brief.
-- Account registration uses name, email availability checks and password confirmation; new passwords require 12–128 characters, mixed case, a number and a special character. Login is separate from the required backend connection screen. JWT is memory-only and revocable, access token is browser-session-only. No refresh-token flow is included in M1.
+- Connect exchanges the local API token for a revocable JWT. The address, local API token and JWT are stored only in browser sessionStorage; the application verifies the restored JWT with the backend before opening protected routes after reload. Rejected JWTs are cleared, offline sessions remain unverified with retry, and Forget this token clears both credentials. No account registration or refresh-token flow is required. Legacy account tables remain intact for existing databases.
 - The asset loader uses `client/src/assets/` as its source. The preview stylesheet contains exact colour declarations from the supplied design HTML. Exact visual comparison and font rendering require the original design pack and local Inter font.
 - The M1 setup is loopback only. Allowlisted non-secret settings can be saved in their settings file or environment file. Process-level and command-line overrides remain read-only. API port, data folder and maximum jobs show restart status. Model management, task/note data, scheduler, chat, metered model usage and all M2–M10 functionality are not represented as fake data.
 - No actual user account, database, API key or secrets are included in source control. Session creation and migrations create local data.

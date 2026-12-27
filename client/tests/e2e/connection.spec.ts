@@ -4,6 +4,8 @@ test('wrong port, trailing token whitespace, JWT session connection and no outsi
   const clientOrigin = `http://127.0.0.1:${process.env.LUMI_TEST_PORT ?? 5173}`;
   await page.setViewportSize({width:1440,height:900});
   const outside:string[]=[];
+  let sessionsCreated=0;
+  let sessionsVerified=0;
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
     if(url.origin===clientOrigin)return route.continue();
@@ -13,9 +15,9 @@ test('wrong port, trailing token whitespace, JWT session connection and no outsi
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
     if(route.request().headers()['x-api-token']!=='valid-test-token')return route.fulfill({status:401,headers,json:{code:'TOKEN_REJECTED',message:'Check the token.'}});
     const info={status:'connected',llm_key_configured:false,llm_configured:false,request_timeout_seconds:30,today_cost_usd:'0.00'};
-    if(url.pathname==='/api/auth/session'&&route.request().method()==='POST')return route.fulfill({headers,json:{...info,access_token:'test-jwt',token_type:'bearer',expires_in:3600}});
+    if(url.pathname==='/api/auth/session'&&route.request().method()==='POST'){sessionsCreated++;return route.fulfill({headers,json:{...info,access_token:'test-jwt',token_type:'bearer',expires_in:3600}});}
     if(route.request().headers()['authorization']!=='Bearer test-jwt')return route.fulfill({status:401,headers,json:{code:'SESSION_EXPIRED',message:'Reconnect to Lumi.'}});
-    if(url.pathname==='/api/auth/session'&&route.request().method()==='GET')return route.fulfill({headers,json:info});
+    if(url.pathname==='/api/auth/session'&&route.request().method()==='GET'){sessionsVerified++;return route.fulfill({headers,json:info});}
     if(url.pathname==='/api/auth/session'&&route.request().method()==='DELETE')return route.fulfill({status:204,headers});
     if(url.pathname==='/api/settings/folder')return route.fulfill({headers,json:{path:'C:/LumiData'}});
     if(url.pathname==='/api/settings')return route.fulfill({headers,json:[{key:'request_timeout_seconds',value:30,source:'default',editable:true,needs_restart:false,pending_restart:false},{key:'log_level',value:'info',source:'file',editable:true,needs_restart:false,pending_restart:false},{key:'daily_briefing_time',value:'07:30',source:'file',editable:true,needs_restart:false,pending_restart:false},{key:'max_parallel_jobs',value:2,source:'file',editable:true,needs_restart:true,pending_restart:false},{key:'api_port',value:8000,source:'env',editable:true,needs_restart:true,pending_restart:false},{key:'data_folder',value:'data',source:'env',editable:true,needs_restart:true,pending_restart:false}]});
@@ -36,6 +38,11 @@ test('wrong port, trailing token whitespace, JWT session connection and no outsi
   await page.getByLabel('Access token').fill('valid-test-token');
   await page.getByRole('button',{name:'Connect',exact:true}).click();
   await expect(page.getByText('Request time-out (seconds)')).toBeVisible();
+  const verifiedBeforeReload=sessionsVerified;
+  await page.reload();
+  await expect(page.getByText('Request time-out (seconds)')).toBeVisible();
+  expect(sessionsCreated).toBe(1);
+  expect(sessionsVerified).toBeGreaterThan(verifiedBeforeReload);
   const sidebar = page.getByRole('complementary',{name:'Application sidebar'});
   const menu = page.getByRole('navigation',{name:'Main navigation'});
   await expect(sidebar).toHaveCSS('width','218px');

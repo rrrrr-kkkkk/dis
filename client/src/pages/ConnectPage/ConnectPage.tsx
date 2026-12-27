@@ -5,14 +5,14 @@ import {useNavigate} from 'react-router-dom';
 import {useConnectMutation,friendlyError,apiSlice} from '../../app/apiSlice';
 import {useAppDispatch,useAppSelector} from '../../app/store';
 import {forgetConnection,setConnection} from '../../app/globalSlice';
-import {connectionSchema} from '../../modules/connection/connectionSchema';
+import {connectionInfoSchema,connectionSchema} from '../../modules/connection/connectionSchema';
 import {normalizeBackendAddress} from '../../utils/localAddress';
 import {Brand} from '../../components/atoms/Brand/Brand';
 import {Button} from '../../components/atoms/Button/Button';
 import {Input} from '../../components/atoms/Input/Input';
 import {FormField} from '../../components/molecules/FormField/FormField';
 import {Banner} from '../../components/molecules/Banner/Banner';
-import type {ApiError,ConnectionCredentials,ConnectionInfo} from '../../types/api';
+import type {ApiError,ConnectionCredentials} from '../../types/api';
 import styles from './ConnectPage.module.scss';
 
 export function ConnectPage() {
@@ -33,13 +33,13 @@ export function ConnectPage() {
     active.current=pending;
     try {
       const session=await pending.unwrap();
-      if(session.status!=='connected'||typeof session.access_token!=='string'||!session.access_token||session.token_type!=='bearer'||!Number.isFinite(session.expires_in)||session.expires_in<=0) {
+      const result=connectionInfoSchema.safeParse(session);
+      if(!result.success||typeof session.access_token!=='string'||!session.access_token||session.token_type!=='bearer'||!Number.isFinite(session.expires_in)||session.expires_in<=0) {
         throw {code:'INVALID_RESPONSE',message:'The backend did not return a valid Lumi session.'};
       }
       if(active.current!==pending) return;
-      const info:ConnectionInfo={status:session.status,llm_configured:session.llm_configured,llm_key_configured:session.llm_key_configured,request_timeout_seconds:session.request_timeout_seconds,today_cost_usd:session.today_cost_usd};
       dispatch(apiSlice.util.resetApiState());
-      dispatch(setConnection({credentials,info,jwt:session.access_token}));
+      dispatch(setConnection({credentials,info:result.data,jwt:session.access_token}));
       navigate('/settings',{replace:true});
     } catch(cause) {
       if(active.current===pending) setError(friendlyError(cause));

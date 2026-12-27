@@ -36,7 +36,7 @@ it('exchanges the local token for a JWT and opens Settings directly',async()=>{
   expect(store.getState().global.jwt).toBe('session-jwt');
   expect(store.getState().global.info).toEqual(info);
   expect(sessionStorage.getItem('lumi.connection')).toContain('test-local-token');
-  expect(sessionStorage.getItem('lumi.connection')).not.toContain('session-jwt');
+  expect(sessionStorage.getItem('lumi.connection')).toContain('session-jwt');
   expect(localStorage.getItem('lumi.connection')).toBeNull();
 });
 
