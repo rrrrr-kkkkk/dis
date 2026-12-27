@@ -1,6 +1,6 @@
-# Lumi — Local Desktop Assistant · Milestone 1
+# Lumi — Local Desktop Assistant · Milestones 1–2
 
-Lumi is a local-first React 19 / TypeScript interface backed by FastAPI, SQLAlchemy, SQLite and Alembic. M1 provides the backend connection screen, token-based JWT sessions, application shell, connection status, runtime settings, and light/dark/system theme. Features from later milestones are clearly disabled in navigation until implemented.
+Lumi is a local-first React 19 / TypeScript interface backed by FastAPI, SQLAlchemy, SQLite and Alembic. M1 provides the backend connection screen, token-based JWT sessions, application shell, connection status, runtime settings, and light/dark/system theme. M2 adds persistent tasks and notes, server-side search and paging, note versions, conflict resolution, archive and trash. Features from later milestones are disabled until implemented.
 
 ## 1. Getting started
 
@@ -44,7 +44,7 @@ cd server
 & ./.venv/Scripts/python.exe -m alembic current
 ```
 
-`upgrade head` applies the included versioned schema. The local DB is generated under `server/data/`. Both revision files must be retained. Revision `0002_local_sessions` adds an account-independent JWT session table; legacy account tables remain intact for existing databases, but the account endpoints are disabled. Do not edit applied revisions. Back up an existing database before migrating. Do not run `alembic init migrations` because migration initialization is already provided.
+`upgrade head` applies the included versioned schema. The local DB is generated under `server/data/`. All versioned migration files must be retained. Revision `0003_records` adds tasks, notes, note history and retry request keys. Revision `0002_local_sessions` adds an account-independent JWT session table; legacy account tables remain intact for existing databases, but the account endpoints are disabled. Do not edit applied revisions. Back up an existing database before migrating. Do not run `alembic init migrations` because migration initialization is already provided.
 
 When you add or update a SQLAlchemy model in a future milestone:
 
@@ -104,7 +104,7 @@ server/migrations/             Alembic source revisions
 server/tests/                  unit and integration tests
 client/tests/                  Vitest and Playwright tests
 scripts/                       portable environment and installation helpers
-docs/                          M1 requirement traceability
+docs/                          M1/M2 requirement traceability
 ```
 
 | Endpoint | Authentication | Purpose |
@@ -175,3 +175,161 @@ Tests do not require an LLM or internet after dependencies and Chromium are inst
 - **Changed configuration:** restart server for fields marked Needs restart. Reconnect with the new address if the API port changes. Run `npm run build` again after changing asset files.
 
 See `docs/M1_REQUIREMENTS.md` for what is in scope, decisions and current verification limitations.
+
+
+## Milestone 2 - Tasks and notes
+
+Open Tasks or Notes in the sidebar after connecting. Create a record, filter and sort it, or use search and paging. Notes autosave after an 800 ms editing pause after initial creation; tasks use explicit Save. A failed save retains the draft and retries using the same request key. When a stale version is rejected, select Keep mine, Take theirs, or Combine. Restoring a note version creates a new version. Archived and trashed records are restorable; trash expires after 30 days and is physically cleared on the next successful record mutation. Tasks use local IST due times. The record data layer targets SQLite.
+
+To load optional synthetic development data after upgrading the database, run from `server/`:
+
+```powershell
+& ./.venv/Scripts/python.exe -m app.modules.records.record_seed --count 25
+```
+
+This adds 25 tasks and 25 notes. For a larger local paging test, use `--count 1000`. Repeating the command skips existing seed request keys; it does not overwrite edited sample records. The seed command is optional and must be run against the intended development database. No demonstration records are created automatically.
+
+The reset icon at the end of each Settings row stages only that field's built-in value. Save changes persists the value through the existing settings endpoint; Discard cancels staged edits. Process and command-line overrides remain locked. Test connection does not change settings.
+
+See `docs/M2_REQUIREMENTS.md` for the feature checklist, API contract and limitations.
+
+
+
+
+
+
+
+1. SettingsPage.tsx
+Path:
+client/src/pages/SettingsPage/SettingsPage.tsx
+
+
+Step 1: Import add karo
+Existing imports ke saath:
+import { assetUrl } from '../../utils/assetLoader';
+
+
+Step 2: Default values define karo
+Existing const labels ke neeche, SettingsForm function ke bahar:
+const defaultValues: Record<SettingKey, string> = {
+  request_timeout_seconds: '30',
+  log_level: 'info',
+  daily_briefing_time: '07:30',
+  max_parallel_jobs: '2',
+  api_port: '8000',
+  data_folder: 'data',
+};
+
+
+Step 3: Reset function add karo
+SettingsForm ke andar existing change() function ke neeche:
+function resetRow(row: SettingValue) {
+  if (!row.editable || busy) return;
+
+  setNotice('');
+
+  if (row.key === 'data_folder') {
+    setFolderMessage('');
+  }
+
+  const value = defaultValues[row.key];
+
+  if (String(row.value) === value) {
+    setDraft(old => {
+      const next = { ...old };
+      delete next[row.key];
+      return next;
+    });
+
+    setErrors(old => ({
+      ...old,
+      [row.key]: ''
+    }));
+  } else {
+    change(row.key, value);
+  }
+}
+
+
+Step 4: Existing When it applies column replace karo
+rows.map() ke andar last <td> search karo, jisme Applies now aur Needs restart likha hua hai.
+
+Sirf us <td> ko isse replace karo:
+<td>
+  <div className={styles.applyCell}>
+    <Badge
+      dot
+      tone={row.needs_restart ? 'warning' : 'success'}
+    >
+      {
+        row.pending_restart
+          ? 'Restart pending'
+          : row.needs_restart
+            ? 'Needs restart'
+            : 'Applies now'
+      }
+    </Badge>
+
+    <Button
+      variant="quiet"
+      className={styles.resetIcon}
+      title="Reset to default"
+      aria-label={`Reset ${labels[row.key]} to default`}
+      disabled={
+        !row.editable ||
+        busy ||
+        String(draft[row.key] ?? row.value) ===
+          defaultValues[row.key]
+      }
+      onClick={() => resetRow(row)}
+    >
+      {assetUrl('icons', 'rotate-ccw.svg')
+        ? <Icon name="rotate-ccw" size={16} />
+        : <span aria-hidden="true">↶</span>}
+    </Button>
+  </div>
+</td>
+
+
+2. SettingsPage.module.scss
+Path:
+client/src/pages/SettingsPage/SettingsPage.module.scss
+
+
+File ke last mein ye CSS add karo:
+.applyCell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.applyCell .resetIcon {
+  min-width: 28px;
+  min-height: 28px;
+  width: 28px;
+  height: 28px;
+  padding: 2px;
+  flex: none;
+  border-radius: 6px;
+  color: var(--text-2);
+}
+
+.applyCell .resetIcon:hover:not(:disabled) {
+  color: var(--primary-text);
+}
+
+
+Expected result
+Discard
+
+Save changes
+
+
+Setting	Value	When it applies
+Request timeout	30	Applies now
+Log level	INFO	Applies now
+API port	8000	Needs restart
+Bas itna hi karna hai. Icon tumhare existing client/src/assets/icons/rotate-ccw.svg se automatically load hoga.
+
+Koi Alembic command, backend change ya dependency installation nahi karni hai. Icon click karne se default value input mein aayegi aur existing Save changes se persist hogi.
