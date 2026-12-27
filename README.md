@@ -15,7 +15,7 @@ Lumi uses a self-contained client/server directory structure. Run the setup inst
 
 ### Original assets
 
-Place your supplied original icons, illustrations, brand files and `tokens.css` in the root `assets/icons`, `assets/illustrations`, `assets/brand`, and `assets/tokens` directories. Keep filenames and contents unchanged; the central Vite asset loader discovers the files dynamically. Restart Vite (or rebuild) after adding them. Images and icons are never downloaded by the application. Until you add the originals, the UI displays text instead of missing icons/logo, and uses the exact preview colour declarations extracted from the supplied UI design document. The preview file is not the original token pack. Inter is requested from local system fonts; exact Inter rendering requires it to be installed locally or supplied as an authorized local font. No external fonts are fetched.
+Place your supplied original icons, illustrations, brand files and `tokens.css` in `client/src/assets/icons`, `client/src/assets/illustrations`, `client/src/assets/brand`, and `client/src/assets/tokens`. Keep filenames and contents unchanged; the central Vite asset loader discovers the files dynamically. Restart Vite (or rebuild) after adding them. Images and icons are never downloaded by the application. Until you add the originals, the UI displays text instead of missing icons/logo, and uses the exact preview colour declarations extracted from the supplied UI design document. The preview file is not the original token pack. Inter is requested from local system fonts; exact Inter rendering requires it to be installed locally or supplied as an authorized local font. No external fonts are fetched.
 
 ## 2. Windows setup from the project root
 
@@ -82,8 +82,8 @@ Open `http://127.0.0.1:5173`. The backend is `http://127.0.0.1:8000` by default.
 ## 5. Architecture and API
 
 ```text
-assets/                        original supplied assets, single source
 client/src/
+  assets/                      original supplied assets, single source
   app/                         Redux store, RTK Query, global state
   components/                  atoms → molecules → organisms → templates
   modules/                     feature validation and related logic
@@ -172,7 +172,7 @@ Tests do not require an LLM or internet after dependencies and Chromium are inst
 - **Slow reply:** use cancel or retry; timeout is distinct from offline.
 - **LLM key missing:** set `LLM_API_KEY` in `.env` and restart; no key is necessary for M1 tests. Complete `LLM_PROVIDER`, `LLM_BASE_URL` and `LLM_MODEL` as appropriate.
 - **Missing tables:** run `alembic upgrade head` from `server/`.
-- **Missing original icons or logo:** copy originals into `assets/`, restart/rebuild. Text labels remain usable. No invented SVGs are included.
+- **Missing original icons or logo:** place originals in `client/src/assets/`, restart/rebuild. Text labels remain usable. No invented SVGs are included.
 - **Changed configuration:** restart server for fields marked Needs restart. Reconnect with the new address if the API port changes. Run `npm run build` again after changing asset files.
 
 See `docs/M1_REQUIREMENTS.md` for what is in scope, decisions and current verification limitations.
