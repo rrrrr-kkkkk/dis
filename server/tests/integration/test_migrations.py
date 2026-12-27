@@ -1,6 +1,6 @@
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 from app.config.app_config import SERVER_DIR, get_config
 
@@ -14,8 +14,17 @@ def test_migration_roundtrip(tmp_path, monkeypatch):
     config = Config(str(SERVER_DIR / "alembic.ini"))
     engine = create_engine(url)
     try:
+        command.upgrade(config, "0001_initial_auth")
+        with engine.begin() as connection:
+            connection.execute(text("INSERT INTO users (id, name, email, password_hash, created_at) VALUES (1, 'Legacy', 'legacy@example.com', 'test-only', '2026-01-01')"))
         command.upgrade(config, "head")
-        assert {"users", "auth_sessions"}.issubset(inspect(engine).get_table_names())
+        assert {"users", "auth_sessions", "local_sessions"}.issubset(inspect(engine).get_table_names())
+        with engine.connect() as connection:
+            assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 1
+        command.check(config)
+        command.downgrade(config, "0001_initial_auth")
+        assert "local_sessions" not in inspect(engine).get_table_names()
+        command.upgrade(config, "head")
         command.downgrade(config, "base")
         assert "users" not in inspect(engine).get_table_names()
     finally:

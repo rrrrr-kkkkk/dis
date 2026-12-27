@@ -24,9 +24,11 @@ const nav = [
 export function AppShell({ title, children, extraCommands = [] }: { title: string; children: ReactNode; extraCommands?: Command[] }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { connection, user, info } = useAppSelector(state => state.global);
-  const status = useStatusQuery(undefined, { pollingInterval: 5000, refetchOnMountOrArgChange: true });
-  const [logout] = useLogoutMutation();
+  const { connection, info } = useAppSelector(state => state.global);
+  const statusState = apiSlice.endpoints.status.useQueryState(undefined);
+  const status = useStatusQuery(undefined, { pollingInterval: statusState.isError ? 5000 : 15000, refetchOnMountOrArgChange: true });
+  const [logout, {isLoading: disconnecting}] = useLogoutMutation();
+  const endingSession = useRef(false);
   const [details, setDetails] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -59,18 +61,15 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  async function endSession() {
+  async function endSession(forgetToken = false) {
+    if (endingSession.current) return;
+    endingSession.current = true;
     try { await logout().unwrap(); } catch { /* Clear the local session even if offline. */ }
     finally {
-      dispatch(signOut());
+      dispatch(forgetToken ? forgetConnection() : signOut());
       dispatch(apiSlice.util.resetApiState());
-      navigate('/login', { replace: true });
+      navigate('/connect', { replace: true });
     }
-  }
-  function forget() {
-    dispatch(forgetConnection());
-    dispatch(apiSlice.util.resetApiState());
-    navigate('/connect', { replace: true });
   }
 
   const commands: Command[] = [
@@ -80,8 +79,8 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
     { label: 'Light theme', description: 'Appearance', icon: 'sliders-horizontal', run: () => dispatch(setTheme('light')) },
     { label: 'Dark theme', description: 'Appearance', icon: 'sliders-horizontal', run: () => dispatch(setTheme('dark')) },
     { label: 'System theme', description: 'Appearance', icon: 'sliders-horizontal', run: () => dispatch(setTheme('system')) },
-    { label: 'Update access token', description: 'Change connection', icon: 'key-round', run: () => navigate('/connect') },
-    { label: 'Sign out', description: 'End the current session', icon: 'user', run: () => { void endSession(); } },
+    { label: 'Update access token', description: 'Change connection', icon: 'key-round', run: () => { void endSession(); } },
+    { label: 'Disconnect', description: 'End the current session', icon: 'plug', run: () => { void endSession(); } },
   ];
 
   return <div className={styles.shell}>
@@ -97,9 +96,9 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
         </div>)}
       </nav>
       <div className={styles.profile}>
-        <span className={styles.avatar} aria-hidden="true">{user?.name?.split(' ').map(part=>part[0]).slice(0,2).join('').toUpperCase() ?? 'U'}</span>
-        <div className={styles.profileText}><strong>{user?.name}</strong><span>Local profile</span></div>
-        <Button variant="quiet" onClick={endSession} aria-label="Sign out" className={styles.signout}>Sign out</Button>
+        <span className={styles.avatar} aria-hidden="true">L</span>
+        <div className={styles.profileText}><strong>Local session</strong><span>Device access</span></div>
+        <Button variant="quiet" disabled={disconnecting} onClick={()=>void endSession()} aria-label="Disconnect" className={styles.signout}>Disconnect</Button>
       </div>
     </aside>
     <div className={styles.main}>
@@ -116,11 +115,11 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
           <strong>{statusLabel}</strong><p>{address}</p>
           {llmMissing && <p>LLM key missing.</p>}{modelMissing && <p>Model configuration is incomplete.</p>}{error && <p>{error.message}</p>}
           <Button variant="secondary" onClick={() => status.refetch()}>Retry now</Button>
-          <Link to="/connect">Update token</Link><Button variant="quiet" onClick={forget}>Forget this token</Button>
+          <Button variant="quiet" disabled={disconnecting} onClick={()=>void endSession()}>Update token</Button><Button variant="quiet" disabled={disconnecting} onClick={()=>void endSession(true)}>Forget this token</Button>
         </section>}
       </header>
       <div className={styles.bannerSlot}>
-        {error ? <Banner tone={statusTone === 'warning' ? 'warning' : 'error'} action={error.code === 'TOKEN_REJECTED' ? <Link to="/connect">Update token</Link> : <Button variant="secondary" onClick={() => status.refetch()}>Retry now</Button>}>
+        {error ? <Banner tone={statusTone === 'warning' ? 'warning' : 'error'} action={error.code === 'TOKEN_REJECTED' ? <Button variant="quiet" onClick={()=>void endSession()}>Update token</Button> : <Button variant="secondary" onClick={() => status.refetch()}>Retry now</Button>}>
           <strong>{statusLabel}.</strong> {error.message}
         </Banner> : llmMissing ? <Banner tone="warning"><strong>The LLM key is missing.</strong> Set LLM_API_KEY in the backend environment file and restart.</Banner> : modelMissing ?
           <Banner tone="warning"><strong>The model is not configured.</strong> Set LLM_PROVIDER, LLM_BASE_URL and LLM_MODEL, then restart the backend.</Banner> : null}

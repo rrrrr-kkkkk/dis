@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 
-test('wrong port, trailing token whitespace, connection, registration, login and no outside requests',async({page},testInfo)=>{
+test('wrong port, trailing token whitespace, JWT session connection and no outside requests',async({page},testInfo)=>{
   const clientOrigin = `http://127.0.0.1:${process.env.LUMI_TEST_PORT ?? 5173}`;
   await page.setViewportSize({width:1440,height:900});
   const outside:string[]=[];
@@ -9,13 +9,14 @@ test('wrong port, trailing token whitespace, connection, registration, login and
     if(url.origin===clientOrigin)return route.continue();
     if(url.origin!=='http://127.0.0.1:8000'&&url.origin!=='http://127.0.0.1:8001'){outside.push(url.origin);return route.abort();}
     if(url.port==='8001')return route.abort();
-    const headers={'access-control-allow-origin':clientOrigin,'access-control-allow-methods':'GET,POST,PATCH,OPTIONS','access-control-allow-headers':'X-API-Token,Authorization,Content-Type'};
+    const headers={'access-control-allow-origin':clientOrigin,'access-control-allow-methods':'GET,POST,PATCH,DELETE,OPTIONS','access-control-allow-headers':'X-API-Token,Authorization,Content-Type'};
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
     if(route.request().headers()['x-api-token']!=='valid-test-token')return route.fulfill({status:401,headers,json:{code:'TOKEN_REJECTED',message:'Check the token.'}});
-    if(url.pathname==='/api/connection')return route.fulfill({headers,json:{status:'connected',llm_key_configured:false,llm_configured:false,request_timeout_seconds:30,today_cost_usd:'0.00'}});
-    if(url.pathname==='/api/auth/email/availability')return route.fulfill({headers,json:{available:route.request().postDataJSON().email!=='taken@example.com'}});
-    if(url.pathname==='/api/auth/register')return route.fulfill({status:201,headers,json:{id:1,name:'Test User',email:'test@example.com'}});
-    if(url.pathname==='/api/auth/login')return route.fulfill({headers,json:{access_token:'test-jwt',token_type:'bearer',expires_in:3600,user:{id:1,name:'Test User',email:'test@example.com'}}});
+    const info={status:'connected',llm_key_configured:false,llm_configured:false,request_timeout_seconds:30,today_cost_usd:'0.00'};
+    if(url.pathname==='/api/auth/session'&&route.request().method()==='POST')return route.fulfill({headers,json:{...info,access_token:'test-jwt',token_type:'bearer',expires_in:3600}});
+    if(route.request().headers()['authorization']!=='Bearer test-jwt')return route.fulfill({status:401,headers,json:{code:'SESSION_EXPIRED',message:'Reconnect to Lumi.'}});
+    if(url.pathname==='/api/auth/session'&&route.request().method()==='GET')return route.fulfill({headers,json:info});
+    if(url.pathname==='/api/auth/session'&&route.request().method()==='DELETE')return route.fulfill({status:204,headers});
     if(url.pathname==='/api/settings/folder')return route.fulfill({headers,json:{path:'C:/LumiData'}});
     if(url.pathname==='/api/settings')return route.fulfill({headers,json:[{key:'request_timeout_seconds',value:30,source:'default',editable:true,needs_restart:false,pending_restart:false},{key:'log_level',value:'info',source:'file',editable:true,needs_restart:false,pending_restart:false},{key:'daily_briefing_time',value:'07:30',source:'file',editable:true,needs_restart:false,pending_restart:false},{key:'max_parallel_jobs',value:2,source:'file',editable:true,needs_restart:true,pending_restart:false},{key:'api_port',value:8000,source:'env',editable:true,needs_restart:true,pending_restart:false},{key:'data_folder',value:'data',source:'env',editable:true,needs_restart:true,pending_restart:false}]});
     return route.fulfill({status:404,headers,json:{code:'NOT_FOUND',message:'Not found'}});
@@ -34,26 +35,6 @@ test('wrong port, trailing token whitespace, connection, registration, login and
   await expect(page.getByText('Token rejected',{exact:true})).toBeVisible();
   await page.getByLabel('Access token').fill('valid-test-token');
   await page.getByRole('button',{name:'Connect',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
-  await page.getByRole('link',{name:'Create an account'}).click();
-  await page.getByLabel('Full name').fill('Test User');
-  await page.getByLabel('Email').fill('taken@example.com');
-  await expect(page.getByText('An account with this email already exists.')).toBeVisible();
-  await page.getByLabel('Email').fill('test@example.com');
-  await expect(page.getByText('Email is available.')).toBeVisible();
-  await page.getByLabel('Password',{exact:true}).fill('weak');
-  await expect(page.getByRole('meter',{name:'Password strength'})).toHaveAttribute('aria-valuetext','Weak');
-  await expect(page.getByText('At least 12 characters.',{exact:true})).toBeVisible();
-  await page.getByLabel('Password',{exact:true}).fill('Example password 123!');
-  await expect(page.getByRole('meter',{name:'Password strength'})).toHaveAttribute('aria-valuetext','Strong');
-  await page.getByLabel('Confirm password').fill('Example password 123!');
-  await expect(page.getByRole('meter',{name:'Password strength'})).toHaveCount(0);
-  await page.screenshot({path:testInfo.outputPath('registration.png'),fullPage:true});
-  await page.getByRole('button',{name:'Create account'}).click();
-  await expect(page.getByRole('heading',{name:'Welcome back'})).toBeVisible();
-  await page.getByLabel('Email').fill('test@example.com');
-  await page.getByLabel('Password',{exact:true}).fill('Example password 123!');
-  await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await expect(page.getByText('Request time-out (seconds)')).toBeVisible();
   const sidebar = page.getByRole('complementary',{name:'Application sidebar'});
   const menu = page.getByRole('navigation',{name:'Main navigation'});
@@ -84,11 +65,14 @@ test('wrong port, trailing token whitespace, connection, registration, login and
   await page.setViewportSize({width:390,height:844});
   await expect(sidebar).toHaveCSS('width','64px');
   await expect(menu.getByRole('link',{name:'Settings',exact:true})).toHaveCSS('height','29px');
-  await expect(sidebar.getByRole('button',{name:'Sign out'})).toBeVisible();
+  await expect(sidebar.getByRole('button',{name:'Disconnect'})).toBeVisible();
   await page.getByRole('button',{name:'Connection & appearance'}).click();
   await expect(page.getByRole('dialog',{name:'Connection and appearance'})).toBeVisible();
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await page.screenshot({path:testInfo.outputPath('settings-mobile.png'),fullPage:true});
+  await sidebar.getByRole('button',{name:'Disconnect'}).click();
+  await expect(page.getByRole('heading',{name:'Connect to Lumi'})).toBeVisible();
+  await expect(page.getByLabel('Access token')).toHaveValue('valid-test-token');
   expect(outside).toEqual([]);
   expect(page.url()).not.toContain('valid-test-token');
 });

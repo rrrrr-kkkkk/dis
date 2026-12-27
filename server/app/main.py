@@ -14,11 +14,10 @@ from app.errors.exception_handlers import register_exception_handlers
 from app.middleware.logging_middleware import LoggingMiddleware
 from app.middleware.request_id_middleware import RequestIdMiddleware
 from app.modules.auth.auth_controller import router as auth_router
-from app.modules.auth.auth_service import LoginLimiter
+from app.modules.auth.auth_service import SessionLimiter
 from app.modules.connection.connection_controller import router as connection_router
 from app.modules.settings.settings_controller import router as settings_router
 from app.modules.settings.settings_service import SettingsService
-from app.modules.users.user_controller import router as users_router
 
 
 def create_app(config: AppConfig | None = None) -> FastAPI:
@@ -37,14 +36,13 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.state.config = config
     app.state.engine = engine
     app.state.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
-    app.state.login_limiter = LoginLimiter()
-    app.state.email_limiter = LoginLimiter(limit=60)
+    app.state.session_limiter = SessionLimiter()
     app.state.settings_service = settings_service
     app.add_middleware(LoggingMiddleware)
     app.add_middleware(RequestIdMiddleware)
     configure_cors(app, config)
     register_exception_handlers(app)
-    for router in (connection_router, auth_router, users_router, settings_router):
+    for router in (connection_router, auth_router, settings_router):
         app.include_router(router)
     app.mount("/docs-assets", StaticFiles(directory=swagger_ui_path), name="docs-assets")
 

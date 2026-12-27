@@ -1,40 +1,55 @@
-def test_registration_duplicate_and_no_hash(client, local_headers, account):
-    result = client.post("/api/auth/register", json=account, headers=local_headers)
-    assert result.status_code == 201
-    assert set(result.json()) == {"id", "name", "email"}
-    assert client.post("/api/auth/register", json={**account, "email": account["email"].upper()}, headers=local_headers).status_code == 409
+from sqlalchemy import select
+
+from app.models.local_session_model import LocalSession
+from app.utils.jwt_utils import decode_token
 
 
-def test_invalid_registration_no_secret_in_error(client, local_headers, account):
-    result = client.post("/api/auth/register", json={**account, "confirm_password": "different password"}, headers=local_headers)
-    assert result.status_code == 422
-    assert account["password"] not in result.text
-    assert client.post("/api/auth/register", json={**account, "email": "bad"}, headers=local_headers).status_code == 422
+def test_session_creation_requires_local_token(client, local_headers):
+    endpoint = "/api/auth/session"
+    assert client.post(endpoint).status_code == 401
+    assert client.post(endpoint, headers={"X-API-Token": "wrong"}).json()["code"] == "TOKEN_REJECTED"
+    response = client.post(endpoint, headers=local_headers)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["status"] == "connected"
+    assert result["token_type"] == "bearer"
+    assert result["expires_in"] > 0
+    assert "user" not in result
+    assert response.headers["Cache-Control"] == "no-store"
+    claims = decode_token(result["access_token"], client.app.state.config)
+    with client.app.state.session_factory() as db:
+        assert db.get(LocalSession, claims["jti"]) is not None
+        assert len(db.scalars(select(LocalSession)).all()) == 1
 
 
-def test_wrong_login(client, local_headers, account):
-    result = client.post("/api/auth/login", json={"email": account["email"], "password": "wrong"}, headers=local_headers)
+def test_protected_routes_require_both_credentials(client, local_headers, auth_headers):
+    for endpoint in ("/api/settings", "/api/auth/session"):
+        assert client.get(endpoint, headers=local_headers).json()["code"] == "SESSION_EXPIRED"
+        assert client.get(endpoint, headers={"Authorization": auth_headers["Authorization"]}).json()["code"] == "TOKEN_REJECTED"
+        assert client.get(endpoint, headers=auth_headers).status_code == 200
+
+
+def test_revocation_and_independent_sessions(client, local_headers, auth_headers):
+    other = client.post("/api/auth/session", headers=local_headers).json()["access_token"]
+    assert client.delete("/api/auth/session", headers=auth_headers).status_code == 204
+    assert client.get("/api/settings", headers=auth_headers).json()["code"] == "SESSION_EXPIRED"
+    assert client.get("/api/settings", headers={**local_headers, "Authorization": f"Bearer {other}"}).status_code == 200
+
+
+def test_tampered_jwt(client, local_headers, auth_headers):
+    token = auth_headers["Authorization"].split(" ")[1]
+    head, payload, signature = token.split(".")
+    altered = ("A" if signature[0] != "A" else "B") + signature[1:]
+    result = client.get("/api/settings", headers={**local_headers, "Authorization": f"Bearer {head}.{payload}.{altered}"})
     assert result.status_code == 401
-    assert result.json()["code"] == "INVALID_CREDENTIALS"
 
 
-def test_protected_route_and_logout(client, local_headers, auth_headers):
-    assert client.get("/api/users/me", headers=local_headers).status_code == 401
-    assert client.get("/api/users/me", headers=auth_headers).status_code == 200
-    assert client.post("/api/auth/logout", headers=auth_headers).status_code == 204
-    assert client.get("/api/users/me", headers=auth_headers).status_code == 401
+def test_account_endpoints_removed(client, local_headers):
+    for route in ("register", "login", "email/availability"):
+        assert client.post(f"/api/auth/{route}", headers=local_headers).status_code == 404
 
 
-def test_tampered_jwt(client, local_headers):
-    result = client.get("/api/users/me", headers={**local_headers, "Authorization": "Bearer not-a-jwt"})
-    assert result.status_code == 401
-
-
-def test_email_availability_and_password_rules(client, local_headers, account):
-    endpoint = "/api/auth/email/availability"
-    assert client.post(endpoint, json={"email": account["email"]}).status_code == 401
-    assert client.post(endpoint, json={"email": account["email"]}, headers=local_headers).json() == {"available": True}
-    weak = {**account, "password": "weak password", "confirm_password": "weak password"}
-    assert client.post("/api/auth/register", json=weak, headers=local_headers).status_code == 422
-    assert client.post("/api/auth/register", json=account, headers=local_headers).status_code == 201
-    assert client.post(endpoint, json={"email": account["email"].upper()}, headers=local_headers).json() == {"available": False}
+def test_session_creation_is_rate_limited(client, local_headers, monkeypatch):
+    monkeypatch.setattr(client.app.state.session_limiter, "limit", 1)
+    assert client.post("/api/auth/session", headers=local_headers).status_code == 200
+    assert client.post("/api/auth/session", headers=local_headers).status_code == 429

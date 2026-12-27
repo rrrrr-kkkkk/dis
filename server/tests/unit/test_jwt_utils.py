@@ -14,16 +14,17 @@ def config():
 
 
 def test_token_roundtrip(config):
-    token, identifier, expiry = create_token(42, config)
+    token, identifier, expiry = create_token(config)
     claims = decode_token(token, config)
-    assert claims["sub"] == "42"
+    assert claims["sub"] == "local-device"
     assert claims["jti"] == identifier
     assert claims["exp"] == expiry
 
 
-def test_expired_token_rejected(config):
+@pytest.mark.parametrize("subject,offset", [("local-device", -60), ("42", 60)])
+def test_expired_or_legacy_token_rejected(config, subject, offset):
     now = int(datetime.now(timezone.utc).timestamp())
-    payload = {"sub": "1", "iat": now - 120, "exp": now - 60, "jti": "expired", "iss": "lumi", "aud": "lumi-client"}
+    payload = {"sub": subject, "iat": now - 120, "exp": now + offset, "jti": "old-session", "iss": "lumi", "aud": "lumi-client"}
     token = jwt.encode(payload, config.jwt_secret.get_secret_value(), algorithm="HS256")
     with pytest.raises(AppException) as error:
         decode_token(token, config)

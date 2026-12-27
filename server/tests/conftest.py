@@ -21,13 +21,7 @@ def local_headers():
 
 
 @pytest.fixture
-def account():
-    return {"name": "Test User", "email": "user@example.com", "password": "Example password 123!", "confirm_password": "Example password 123!"}
-
-
-@pytest.fixture
-def auth_headers(client, local_headers, account):
-    assert client.post("/api/auth/register", json=account, headers=local_headers).status_code == 201
-    result = client.post("/api/auth/login", json={"email": account["email"], "password": account["password"]}, headers=local_headers)
+def auth_headers(client, local_headers):
+    result = client.post("/api/auth/session", headers=local_headers)
     assert result.status_code == 200, result.text
     return {**local_headers, "Authorization": f"Bearer {result.json()['access_token']}"}

@@ -3,36 +3,28 @@ from fastapi import APIRouter, Depends, Request, Response
 from app.config.security_config import require_local_token
 from app.modules.auth.auth_dependencies import DbSession, require_session
 from app.modules.auth.auth_service import AuthService
-from app.schemas.auth_schema import (
-    EmailAvailabilityRequest,
-    EmailAvailabilityResponse,
-    LoginRequest,
-    LoginResponse,
-    RegisterRequest,
-)
-from app.schemas.user_schema import UserResponse
+from app.modules.connection.connection_controller import connection_info
+from app.schemas.auth_schema import SessionResponse
+from app.schemas.connection_schema import ConnectionResponse
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"], dependencies=[Depends(require_local_token)])
 
 
-@router.post("/email/availability", response_model=EmailAvailabilityResponse)
-def email_availability(data: EmailAvailabilityRequest, db: DbSession, request: Request):
-    request.app.state.email_limiter.check()
-    return EmailAvailabilityResponse(available=AuthService(db, request.app.state.config).email_available(data.email))
+@router.post("/session", response_model=SessionResponse)
+def create_session(db: DbSession, request: Request, response: Response):
+    request.app.state.session_limiter.check()
+    info = connection_info(request)
+    session = AuthService(db, request.app.state.config).create_session()
+    response.headers["Cache-Control"] = "no-store"
+    return SessionResponse(**info.model_dump(), **session)
 
 
-@router.post("/register", response_model=UserResponse, status_code=201)
-def register(data: RegisterRequest, db: DbSession, request: Request):
-    return AuthService(db, request.app.state.config).register(data)
+@router.get("/session", response_model=ConnectionResponse, dependencies=[Depends(require_session)])
+def session_status(request: Request):
+    return connection_info(request)
 
 
-@router.post("/login", response_model=LoginResponse)
-def login(data: LoginRequest, db: DbSession, request: Request):
-    request.app.state.login_limiter.check()
-    return AuthService(db, request.app.state.config).login(data)
-
-
-@router.post("/logout", status_code=204)
-def logout(db: DbSession, request: Request, claims=Depends(require_session)):
-    AuthService(db, request.app.state.config).logout(claims["jti"])
+@router.delete("/session", status_code=204)
+def revoke_session(db: DbSession, request: Request, claims=Depends(require_session)):
+    AuthService(db, request.app.state.config).revoke_session(claims["jti"])
     return Response(status_code=204)

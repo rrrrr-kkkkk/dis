@@ -1,9 +1,9 @@
 import { createApi, type BaseQueryFn } from '@reduxjs/toolkit/query/react';
-import type { ApiError, ConnectionCredentials, ConnectionInfo, LoginRequest, LoginResponse, RegisterRequest, SettingValue, SettingsUpdate, User } from '../types/api';
+import type { ApiError, ConnectionCredentials, ConnectionInfo, SessionResponse, SettingValue, SettingsUpdate } from '../types/api';
 import { normalizeBackendAddress } from '../utils/localAddress';
-import { signOut } from './globalSlice';
+import { expireSession } from './globalSlice';
 
-interface RequestArgs { path: string; method?: 'GET'|'POST'|'PATCH'; body?: unknown; credentials?: ConnectionCredentials; timeoutMs?: number }
+interface RequestArgs { path: string; method?: 'GET'|'POST'|'PATCH'|'DELETE'; body?: unknown; credentials?: ConnectionCredentials; timeoutMs?: number }
 interface ApiState { global: { connection: ConnectionCredentials | null; jwt: string | null; info: ConnectionInfo | null } }
 export const localBaseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async (args, api) => {
   const state = (api.getState() as ApiState).global;
@@ -26,7 +26,7 @@ export const localBaseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async
     const data = await response.json().catch(() => null);
     if (!response.ok) {
       const error: ApiError = {status:response.status, code: typeof data?.code === 'string' ? data.code : 'HTTP_ERROR', message: typeof data?.message === 'string' ? data.message : 'The backend could not complete the request.', request_id: data?.request_id, fields: data?.fields};
-      if (error.code === 'SESSION_EXPIRED') api.dispatch(signOut());
+      if (!args.credentials && state.jwt && (error.code === 'SESSION_EXPIRED' || error.code === 'TOKEN_REJECTED') && (api.getState() as ApiState).global.jwt === state.jwt) api.dispatch(expireSession(error.message));
       return {error};
     }
     if (data === null) return {error:{code:'INVALID_RESPONSE',message:'The backend returned an unexpected response. Check that this is Lumi.'}};
@@ -38,17 +38,14 @@ export const localBaseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async
   } finally { clearTimeout(timer); api.signal.removeEventListener('abort',abort); }
 };
 export const apiSlice = createApi({ reducerPath:'lumiApi',baseQuery:localBaseQuery,tagTypes:['Settings'],endpoints: build => ({
-  connect:build.mutation<ConnectionInfo,ConnectionCredentials>({query:credentials=>({path:'/api/connection',credentials,timeoutMs:8000})}),
-  status:build.query<ConnectionInfo,void>({query:()=>({path:'/api/connection',timeoutMs:8000})}),
-  register:build.mutation<User,RegisterRequest>({query:body=>({path:'/api/auth/register',method:'POST',body})}),
-  emailAvailability:build.mutation<{available:boolean},{email:string}>({query:body=>({path:'/api/auth/email/availability',method:'POST',body,timeoutMs:8000})}),
-  login:build.mutation<LoginResponse,LoginRequest>({query:body=>({path:'/api/auth/login',method:'POST',body})}),
-  logout:build.mutation<null,void>({query:()=>({path:'/api/auth/logout',method:'POST'})}),
+  connect:build.mutation<SessionResponse,ConnectionCredentials>({query:credentials=>({path:'/api/auth/session',method:'POST',credentials,timeoutMs:8000})}),
+  status:build.query<ConnectionInfo,void>({query:()=>({path:'/api/auth/session',timeoutMs:8000})}),
+  logout:build.mutation<null,void>({query:()=>({path:'/api/auth/session',method:'DELETE',timeoutMs:8000})}),
   settings:build.query<SettingValue[],void>({query:()=>({path:'/api/settings'}),providesTags:['Settings']}),
   updateSettings:build.mutation<SettingValue[],SettingsUpdate>({query:body=>({path:'/api/settings',method:'PATCH',body}),invalidatesTags:['Settings']}),
   chooseDataFolder:build.mutation<{path:string|null},void>({query:()=>({path:'/api/settings/folder',method:'POST',timeoutMs:180000})}),
 }) });
-export const {useConnectMutation,useStatusQuery,useLoginMutation,useRegisterMutation,useEmailAvailabilityMutation,useLogoutMutation,useSettingsQuery,useUpdateSettingsMutation,useChooseDataFolderMutation} = apiSlice;
+export const {useConnectMutation,useStatusQuery,useLogoutMutation,useSettingsQuery,useUpdateSettingsMutation,useChooseDataFolderMutation} = apiSlice;
 
 export function friendlyError(error:unknown):ApiError | null {
   if (!error) return null;

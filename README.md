@@ -1,10 +1,10 @@
 # Lumi — Local Desktop Assistant · Milestone 1
 
-Lumi is a local-first React 19 / TypeScript interface backed by FastAPI, SQLAlchemy, SQLite and Alembic. M1 provides the backend connection screen, account login and registration, application shell, connection status, runtime settings, and light/dark/system theme. Features from later milestones are clearly disabled in navigation until implemented.
+Lumi is a local-first React 19 / TypeScript interface backed by FastAPI, SQLAlchemy, SQLite and Alembic. M1 provides the backend connection screen, token-based JWT sessions, application shell, connection status, runtime settings, and light/dark/system theme. Features from later milestones are clearly disabled in navigation until implemented.
 
 ## 1. Getting started
 
-Lumi uses a self-contained client/server directory structure. Run the setup instructions from the project root. Keep the versioned migration configuration under `server/migrations/` in source control. Generated environments, SQLite databases, build outputs, caches, logs and `.env` are excluded from source control. Registration creates a local account.
+Lumi uses a self-contained client/server directory structure. Run the setup instructions from the project root. Keep the versioned migration configuration under `server/migrations/` in source control. Generated environments, SQLite databases, build outputs, caches, logs and `.env` are excluded from source control. The Connect screen creates a revocable local session without requiring an account.
 
 ### Prerequisites
 
@@ -44,7 +44,7 @@ cd server
 & ./.venv/Scripts/python.exe -m alembic current
 ```
 
-`upgrade head` applies the included versioned schema. The local DB is generated under `server/data/`. Do not run `alembic init migrations` because migration initialization is already provided.
+`upgrade head` applies the included versioned schema. The local DB is generated under `server/data/`. Both revision files must be retained. Revision `0002_local_sessions` adds an account-independent JWT session table; legacy account tables remain intact for existing databases, but the account endpoints are disabled. Do not edit applied revisions. Back up an existing database before migrating. Do not run `alembic init migrations` because migration initialization is already provided.
 
 When you add or update a SQLAlchemy model in a future milestone:
 
@@ -75,8 +75,8 @@ npm run dev
 Open `http://127.0.0.1:5173`. The backend is `http://127.0.0.1:8000` by default. Swagger API documentation is `http://127.0.0.1:8000/docs` and schema is `/openapi.json`. Swagger assets are served by the backend locally. Open `.env` in a local text editor and enter the **LOCAL_API_TOKEN** value in Connect. JWT_SECRET is server-only. If the port changes, use the new address in Connect. `API_HOST` must remain loopback.
 
 1. Connect with your local backend address and token.
-2. Choose Create an account and register using your real local account details.
-3. Sign in, navigate to Settings, test connection and change safe settings.
+2. Select Connect. The backend validates the local access token and issues a short-lived JWT.
+3. Settings opens directly. Test the connection and change safe settings.
 4. Optional: configure a model using the provider-neutral LLM settings below and restart the server. M1 reports whether the configuration is complete; it does not invoke a model.
 
 ## 5. Architecture and API
@@ -99,7 +99,7 @@ server/app/
   schemas/                     Pydantic validation and response contracts
   errors/                      custom exceptions and centralized handlers
   middleware/                  request IDs, redacted request logging
-  utils/                       JWT and password hashing
+  utils/                       JWT creation and validation
 server/migrations/             Alembic source revisions
 server/tests/                  unit and integration tests
 client/tests/                  Vitest and Playwright tests
@@ -110,14 +110,13 @@ docs/                          M1 requirement traceability
 | Endpoint | Authentication | Purpose |
 | --- | --- | --- |
 | GET `/api/connection` | Local API token | Validate connection and report missing LLM key |
-| POST `/api/auth/register` | Local API token | Create user account |
-| POST `/api/auth/login` | Local API token | Return an expiring JWT |
-| POST `/api/auth/logout` | Local API token + JWT | Revoke the current session |
-| GET `/api/users/me` | Local API token + JWT | Current account |
+| POST `/api/auth/session` | Local API token | Create an expiring, revocable JWT session |
+| GET `/api/auth/session` | Local API token + JWT | Validate session and return connection status |
+| DELETE `/api/auth/session` | Local API token + JWT | Revoke the current session |
 | GET/PATCH `/api/settings` | Local API token + JWT | Read/update safe runtime settings |
 | POST `/api/settings/folder` | Local API token + JWT | Open a native directory chooser without saving changes |
 
-All requests use one RTK Query base layer with a loopback-only URL allowlist, token headers, abort signals, bounded timeouts, no redirects and friendly error mapping. The local API token is kept in browser sessionStorage (cleared by Forget this token; not in URLs/logs). JWT is held in application memory, so page reload requires sign-in again. Redux DevTools are disabled to avoid exposing sensitive action data. Argon2 password hashing, normalized unique email, backend validation, JWT signature/expiry verification, session revocation and a single-process login rate limit are included. Use only trusted local browser extensions and bind only to loopback. Do not expose this local app on a public interface. Multi-user network deployment would need separate security review, TLS, distributed rate limiting and managed secret handling.
+All requests use one RTK Query base layer with a loopback-only URL allowlist, token headers, abort signals, bounded timeouts, no redirects and friendly error mapping. The local API token is kept in browser sessionStorage (cleared by Forget this token; not in URLs/logs). JWT is held in application memory, so page reload requires reconnecting with the session-only access token. Redux DevTools are disabled to avoid exposing sensitive action data. JWT signature, issuer, audience, subject, expiry and database session verification, session revocation and a single-process session creation rate limit are included. Protected requests require both the local API token and Bearer JWT. Disconnect revokes the active JWT when the backend is reachable; Forget this token also clears the browser session credential. If offline, local credentials can be cleared but the server-side session expires at its configured expiry. No email or password is required. Use only trusted local browser extensions and bind only to loopback. Do not expose this local app on a public interface. Multi-user network deployment would need separate security review, TLS, distributed rate limiting and managed secret handling.
 
 ## 6. Configuration and logging
 
@@ -138,7 +137,7 @@ Specify values for the selected provider in `.env`. Model availability and proto
 
 `.env.example` lists supported values. The Settings screen validates and saves allowlisted non-secret settings. Settings with source `file` are persisted to `server/data/settings.json`. Safe settings already defined in `.env` are updated in that file; API port and data folder are also saved there and marked restart pending until the backend restarts. The API never exposes or updates credentials through this endpoint. Process environment and command-line overrides take precedence and are read-only in the UI. Launch with `python -m app.run --port 8001` for an optional command-line port override. Changing the data folder chooses the settings/data location for the next launch; it does not move existing files or change `DATABASE_URL`. Max parallel jobs is stored for the future jobs milestone; no scheduler is started in M1. The briefing time is configured now; actual reminders are later scope. The browser uses the configured request timeout for normal calls, with the M1 connect test capped at eight seconds.
 
-Press Ctrl+K (or Cmd+K) to open the command palette. Search available commands, use arrow keys to navigate, Enter to execute and Escape to close. The header displays the local connection address and today's USD usage; M1 does not invoke models, so its usage is zero. Registration checks email availability through the local authenticated API after a short debounce, while the server remains authoritative for duplicate accounts. New passwords must have at least 12 characters, uppercase and lowercase letters, a digit and a special character. Existing users can still sign in with their original passwords.
+Press Ctrl+K (or Cmd+K) to open the command palette. Search available commands, use arrow keys to navigate, Enter to execute and Escape to close. The header displays the local connection address and today's USD usage; M1 does not invoke models, so its usage is zero. Connected session status is checked every 15 seconds, with 5-second retries when the backend is unreachable. An expired or revoked JWT returns the user to Connect. The JWT expiry is configured through JWT_EXPIRE_MINUTES.
 
 The command palette also searches individual runtime settings and focuses the selected field. For Data folder, use **Browse** to open the operating system's folder chooser on the backend host. The chooser requires a desktop session and Python's Tkinter support. If it is unavailable, enter the path manually. A selected directory is staged in the form until Save changes is pressed; the new data folder applies after restarting the backend.
 
@@ -163,7 +162,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Tests do not require an LLM or internet after dependencies and Chromium are installed. Backend tests use isolated temporary databases. The browser E2E test mocks responses from the permitted local backend, verifies bad connection/token, registration, login and the no-external-request condition. A release requires the full suite, client build and a live integration smoke test to pass. See `docs/VERIFICATION.md` for the current verification status.
+Tests do not require an LLM or internet after dependencies and Chromium are installed. Backend tests use isolated temporary databases. The browser E2E test mocks responses from the permitted local backend, verifies bad connection/token, JWT session creation and disconnect, and the no-external-request condition. A release requires the full suite, client build and a live integration smoke test to pass. See `docs/VERIFICATION.md` for the current verification status.
 
 ## 8. Troubleshooting
 

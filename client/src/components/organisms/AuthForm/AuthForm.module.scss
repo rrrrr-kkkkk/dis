@@ -1,6 +1,0 @@
-.form { width:100%; max-width:400px; display:grid; gap:20px; }
-.form p { color:var(--text-2); margin-top:4px; }
-.password { display:flex; gap:8px; }
-.password input { min-width:0; }
-.available { color:var(--success-inline); font-size:12.5px; }.help { color:var(--text-2); font-size:12.5px; }
-@media(max-width:760px) { .form { gap:16px; } }
