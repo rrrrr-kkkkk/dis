@@ -1,0 +1,174 @@
+import {act,cleanup,render,renderHook,screen} from '@testing-library/react';
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {recordSchema,emptyRecord,dueDayLabel,savedDayLabel,versionDateLabel} from '../../src/modules/records/recordSchema';
+import {suggestMerge} from '../../src/modules/records/recordMerge';
+import {lineDiff} from '../../src/modules/records/lineDiff';
+import {useRecordEditor} from '../../src/modules/records/useRecordEditor';
+import {WindowedList} from '../../src/components/organisms/WindowedList/WindowedList';
+import {RecordConflict} from '../../src/components/organisms/RecordConflict/RecordConflict';
+import type {ItemRecord} from '../../src/types/records';
+const {write}=vi.hoisted(()=>({write:vi.fn()}));
+vi.mock('../../src/modules/records/recordApi',()=>({useWriteRecordMutation:()=>[write]}));
+const item:ItemRecord={...emptyRecord,title:'Example',content:'Base',id:1,kind:'notes',version:1,state:'active',updated_at:'2026-01-01T00:00:00Z',deleted_at:null};
+beforeEach(()=>{sessionStorage.clear();write.mockReset();});
+afterEach(()=>{cleanup();vi.useRealTimers();});
+describe('record workflows',()=>{
+ it('checks title, lengths and local due date',()=>{
+   expect(recordSchema('tasks').safeParse({...emptyRecord,title:' '}).success).toBe(false);
+   expect(recordSchema('tasks').safeParse({...emptyRecord,title:'Task',content:'x'.repeat(2001)}).success).toBe(false);
+   expect(recordSchema('notes').safeParse({...emptyRecord,title:'Note',content:'x'.repeat(2001)}).success).toBe(true);
+   expect(recordSchema('tasks').safeParse({...emptyRecord,title:'Task',due:'2026-12-27T12:30'}).success).toBe(true);
+   expect(recordSchema('tasks').safeParse({...emptyRecord,title:'Task',due:'2026-02-30T12:30'}).success).toBe(false);
+ });
+ it('compares lines without modifying original text',()=>{
+   const diff=lineDiff('a\nb\nc','a\nnew\nc');
+   expect(diff.added).toBe(1);expect(diff.removed).toBe(1);
+   expect(diff.left[1]).toEqual({text:'b',changed:true});
+   expect(diff.right[1]).toEqual({text:'new',changed:true});
+ });
+ it('renders a small window for thousands of items',()=>{
+   render(<WindowedList items={Array.from({length:3000},(_,i)=>i)} render={i=><span data-testid="row">{i}</span>}/>);
+   expect(screen.getAllByTestId('row').length).toBeLessThan(40);
+ });
+ it('keeps the same key for a failed save and reload',async()=>{
+   vi.useFakeTimers();
+   write.mockImplementation(()=>({unwrap:()=>Promise.reject({code:'UNREACHABLE',message:'Offline'})}));
+   const first=renderHook(()=>useRecordEditor('notes','http://127.0.0.1:8000'));
+   act(()=>first.result.current.open(item));
+   act(()=>first.result.current.change({...first.result.current.draft.data,content:'Mine'}));
+   await act(async()=>{const promise=first.result.current.save();await vi.advanceTimersByTimeAsync(2000);await promise;});
+   expect(write).toHaveBeenCalledTimes(3);
+   const key=write.mock.calls[0][0].request_key;
+   expect(write.mock.calls.every(call=>call[0].request_key===key)).toBe(true);
+   first.unmount();
+   write.mockImplementation(()=>({unwrap:()=>Promise.resolve({...item,content:'Mine',version:2})}));
+   const restored=renderHook(()=>useRecordEditor('notes','http://127.0.0.1:8000'));
+   expect(restored.result.current.draft.data.content).toBe('Mine');
+   await act(async()=>{await restored.result.current.save();});
+   expect(write.mock.lastCall?.[0].request_key).toBe(key);
+   expect(restored.result.current.draft.record?.version).toBe(2);
+   expect(restored.result.current.draft.pending).toBeUndefined();
+ });
+ it('retains the request key if a successful response has an invalid body',async()=>{
+   write.mockImplementation(()=>({unwrap:()=>Promise.resolve({unexpected:true})}));
+   const hook=renderHook(()=>useRecordEditor('notes','local'));
+   act(()=>hook.result.current.open(null));
+   act(()=>hook.result.current.change({...emptyRecord,title:'New note'}));
+   await act(async()=>{await hook.result.current.save();});
+   const key=hook.result.current.draft.pending?.request_key;
+   expect(key).toBeTruthy();
+   expect(hook.result.current.message).toContain('could not be confirmed');
+   write.mockImplementation(()=>({unwrap:()=>Promise.resolve({...item,title:'New note'})}));
+   await act(async()=>{await hook.result.current.save();});
+   expect(write.mock.lastCall?.[0].request_key).toBe(key);
+   expect(hook.result.current.draft.pending).toBeUndefined();
+ });
+ it('does not send a request with an invalid form',async()=>{
+   const hook=renderHook(()=>useRecordEditor('tasks','local'));
+   act(()=>hook.result.current.open(null));
+   act(()=>hook.result.current.change({...emptyRecord,title:' ',due:'2026-02-30T12:00'}));
+   await act(async()=>{await hook.result.current.save();});
+   expect(write).not.toHaveBeenCalled();
+   expect(hook.result.current.message).toContain('Not saved');
+ });
+ it('keeps both versions after a racing edit and accepts the saved one',async()=>{
+   const other={...item,version:2,content:'Elsewhere'};
+   write.mockImplementation(()=>({unwrap:()=>Promise.reject({code:'RECORD_CONFLICT',message:'Conflict',details:{current:other}})}));
+   const hook=renderHook(()=>useRecordEditor('notes','local'));
+   act(()=>hook.result.current.open(item));
+   act(()=>hook.result.current.change({...hook.result.current.draft.data,content:'Mine'}));
+   await act(async()=>{await hook.result.current.save();});
+   expect(hook.result.current.conflict).toEqual(other);
+   expect(hook.result.current.draft.data.content).toBe('Mine');
+   render(<RecordConflict mine={hook.result.current.draft.data} base={item} theirs={other} onMine={()=>{}} onTheirs={()=>{}} onCombine={()=>{}}/>);
+   expect(screen.getByRole('dialog',{name:/changed somewhere else/})).toBeTruthy();
+   expect(screen.getByRole('heading',{name:/Yours/})).toBeTruthy();
+   expect(screen.getByRole('heading',{name:/Elsewhere/})).toBeTruthy();
+   act(()=>hook.result.current.takeTheirs());
+   expect(hook.result.current.draft.data.content).toBe('Elsewhere');
+ });
+ it('restores an unresolved conflict on reload instead of silently saving again',async()=>{
+   const other={...item,version:2,content:'Elsewhere'};
+   write.mockImplementation(()=>({unwrap:()=>Promise.reject({code:'RECORD_CONFLICT',message:'Conflict',details:{current:other}})}));
+   const first=renderHook(()=>useRecordEditor('notes','local'));
+   act(()=>first.result.current.open(item));
+   act(()=>first.result.current.change({...first.result.current.draft.data,content:'Mine'}));
+   await act(async()=>{await first.result.current.save();});
+   first.unmount();
+   const restored=renderHook(()=>useRecordEditor('notes','local'));
+   expect(restored.result.current.conflict?.version).toBe(2);
+   expect(restored.result.current.draft.data.content).toBe('Mine');
+   expect(write).toHaveBeenCalledTimes(1);
+   act(()=>restored.result.current.takeTheirs());
+   expect(restored.result.current.conflict).toBeNull();
+ });
+ it('formats day labels and history time at the IST midnight boundary',()=>{
+   const now=new Date('2026-12-27T20:00:00Z'); // Monday in IST
+   expect(savedDayLabel('2026-12-27T19:00:00Z',now)).toBe('Today');
+   expect(savedDayLabel('2026-12-27T17:00:00Z',now)).toBe('Sun');
+   expect(versionDateLabel('2026-12-27T19:00:00Z',now)).toBe('Today 00:30');
+   expect(dueDayLabel('2026-12-29T09:00',now)).toBe('Tomorrow');
+   expect(savedDayLabel('invalid',now)).toBe('-');
+ });
+ it('suggests non-overlapping line edits and retains overlapping draft lines for review',()=>{
+   const base={...emptyRecord,content:'A\nB\nC'};
+   const mine={...base,content:'Mine\nB\nMy C'};
+   const other={...base,content:'A\nTheir B\nTheir C'};
+   const merge=suggestMerge(base,mine,other);
+   expect(merge.data.content).toBe('Mine\nTheir B\nMy C');
+   expect(merge.unresolved).toBe(1);
+ });
+ it('preserves newer edits while a manual save is in flight',async()=>{
+   let resolve!: (result:ItemRecord)=>void;
+   write.mockImplementationOnce(()=>({unwrap:()=>new Promise<ItemRecord>(done=>{resolve=done;})}));
+   const hook=renderHook(()=>useRecordEditor('notes','local'));
+   act(()=>hook.result.current.open(item));
+   act(()=>hook.result.current.change({...hook.result.current.draft.data,content:'First'}));
+   let saving!:Promise<void>;
+   act(()=>{saving=hook.result.current.save();});
+   act(()=>hook.result.current.change({...hook.result.current.draft.data,content:'Second'}));
+   await act(async()=>{resolve({...item,content:'First',version:2});await saving;});
+   expect(hook.result.current.draft.data.content).toBe('Second');
+   expect(hook.result.current.draft.record?.version).toBe(2);
+   expect(hook.result.current.dirty).toBe(true);
+   write.mockImplementation(()=>({unwrap:()=>Promise.resolve({...item,content:'Second',version:3})}));
+   await act(async()=>{await hook.result.current.save();});
+   expect(write.mock.lastCall?.[0].version).toBe(2);
+   expect(hook.result.current.dirty).toBe(false);
+ });
+ it('does not create an extra version for a redundant manual save',async()=>{
+   write.mockImplementation(()=>({unwrap:()=>Promise.resolve({...item,content:'Saved text',version:2})}));
+   const hook=renderHook(()=>useRecordEditor('notes','local'));
+   act(()=>hook.result.current.open(item));
+   act(()=>hook.result.current.change({...hook.result.current.draft.data,content:'Saved text'}));
+   await act(async()=>{await hook.result.current.save();});
+   await act(async()=>{await hook.result.current.save();});
+   expect(write).toHaveBeenCalledTimes(1);
+ });
+ it('waits for explicit Save even after a long editing pause',async()=>{
+   vi.useFakeTimers();
+   write.mockImplementation(()=>({unwrap:()=>Promise.resolve({...item,content:'Final draft',version:2})}));
+   const hook=renderHook(()=>useRecordEditor('notes','local'));
+   act(()=>hook.result.current.open(item));
+   act(()=>hook.result.current.change({...hook.result.current.draft.data,content:'First paragraph'}));
+   await act(async()=>{await vi.advanceTimersByTimeAsync(60000);});
+   expect(write).not.toHaveBeenCalled();
+   expect(hook.result.current.draft.record?.version).toBe(1);
+   act(()=>hook.result.current.change({...hook.result.current.draft.data,content:'Final draft'}));
+   await act(async()=>{await vi.advanceTimersByTimeAsync(60000);});
+   expect(write).not.toHaveBeenCalled();
+   await act(async()=>{await hook.result.current.save();});
+   expect(write).toHaveBeenCalledTimes(1);
+   expect(write.mock.calls[0][0].data.content).toBe('Final draft');
+   expect(hook.result.current.draft.record?.version).toBe(2);
+ });
+ it('normalizes trimmed values instead of re-saving them',async()=>{
+   write.mockImplementation(()=>({unwrap:()=>Promise.resolve({...item,title:'Trimmed',version:2})}));
+   const hook=renderHook(()=>useRecordEditor('notes','local'));
+   act(()=>hook.result.current.open(item));
+   act(()=>hook.result.current.change({...hook.result.current.draft.data,title:'  Trimmed  '}));
+   await act(async()=>{await hook.result.current.save();});
+   expect(hook.result.current.draft.data.title).toBe('Trimmed');
+   expect(hook.result.current.dirty).toBe(false);
+ });
+});

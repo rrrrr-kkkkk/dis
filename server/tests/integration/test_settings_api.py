@@ -39,3 +39,32 @@ def test_folder_picker_requires_auth_and_returns_draft(client, auth_headers, loc
     assert current['value'] != str(folder)
     monkeypatch.setattr('app.modules.settings.settings_service.choose_directory', lambda _initial: None)
     assert client.post('/api/settings/folder', headers=auth_headers).json() == {'path': None}
+
+def test_reset_one_field_preserves_other_values_and_locked_overrides(client, auth_headers, monkeypatch):
+    service = client.app.state.settings_service
+    service.env_path.parent.mkdir(parents=True, exist_ok=True)
+    service.env_path.write_text("API_PORT=9001\nLOG_LEVEL=error\nJWT_SECRET=keep-this\n", encoding="utf-8")
+    assert client.patch("/api/settings", json={"request_timeout_seconds": 90, "daily_briefing_time": "20:00"}, headers=auth_headers).status_code == 200
+    monkeypatch.setenv("API_PORT", "9001")
+    service.config.api_port = 9001
+    result = client.patch("/api/settings", json={"request_timeout_seconds": 30}, headers=auth_headers)
+    assert result.status_code == 200
+    rows = {row["key"]: row for row in result.json()}
+    assert rows["request_timeout_seconds"]["value"] == 30
+    assert rows["daily_briefing_time"]["value"] == "20:00"
+    assert rows["log_level"]["value"] == "error"
+    assert rows["api_port"]["value"] == 9001 and not rows["api_port"]["editable"]
+    assert "JWT_SECRET=keep-this" in service.env_path.read_text()
+    assert client.patch("/api/settings", json={"api_port": 8000}, headers=auth_headers).status_code == 409
+
+def test_settings_reject_invalid_field_values_without_mutating(client, auth_headers):
+    before = client.get("/api/settings", headers=auth_headers).json()
+    for data in [
+        {"request_timeout_seconds": 0}, {"request_timeout_seconds": 121},
+        {"request_timeout_seconds": True}, {"max_parallel_jobs": 0},
+        {"max_parallel_jobs": 1.5}, {"api_port": 65536}, {"api_port": False},
+        {"log_level": "trace"}, {"daily_briefing_time": "24:00"},
+        {"data_folder": " "}, {"data_folder": "x" * 261}, {"jwt_secret": "not allowed"},
+    ]:
+        assert client.patch("/api/settings", json=data, headers=auth_headers).status_code == 422, data
+    assert client.get("/api/settings", headers=auth_headers).json() == before

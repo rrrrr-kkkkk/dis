@@ -1,0 +1,6 @@
+.dialog {position:fixed;inset:0;margin:auto;width:min(420px,calc(100% - 32px));max-height:calc(100% - 32px);padding:24px;border:1px solid var(--border);border-radius:12px;background:var(--bg-surface);color:var(--text);box-shadow:0 12px 48px #0003;}
+.dialog::backdrop {background:#0006;}
+.dialog h2 {font-size:18px;line-height:26px;margin:0 0 8px;}
+.dialog p {color:var(--text-2);font-size:14px;line-height:22px;margin:0;}
+.actions {display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:24px;}
+.actions .danger {background:var(--error-text);color:var(--bg-surface);}

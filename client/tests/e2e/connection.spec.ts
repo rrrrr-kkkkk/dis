@@ -69,6 +69,11 @@ test('wrong port, trailing token whitespace, JWT session connection and no outsi
   await page.getByLabel('Max parallel background jobs').fill('abc');
   await expect(page.getByText('Enter a whole number between 1 and 16.')).toBeVisible();
   await expect(page.getByRole('button',{name:'Save changes'})).toBeDisabled();
+  await page.getByRole('button',{name:'Reset Max parallel background jobs to default'}).click();
+  await expect(page.getByLabel('Max parallel background jobs')).toHaveValue('2');
+  await page.setViewportSize({width:1280,height:720});
+  await expect(page.getByRole('button',{name:'Reset Max parallel background jobs to default'})).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath('settings-13-inch.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});
   await expect(sidebar).toHaveCSS('width','64px');
   await expect(menu.getByRole('link',{name:'Settings',exact:true})).toHaveCSS('height','29px');

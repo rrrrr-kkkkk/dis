@@ -1,0 +1,26 @@
+.panel {background:var(--bg-surface);border:1px solid var(--border);border-radius:12px;padding:16px;display:grid;gap:14px;min-width:0;}
+.panel header {display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;}
+.panel header p,.summary {color:var(--text-2);}
+.layout {display:grid;grid-template-columns:minmax(130px,190px) minmax(0,1fr);gap:16px;}
+.layout aside {display:grid;gap:5px;align-content:start;max-height:460px;overflow:auto;}
+.version {background:var(--bg-base);border:1px solid var(--border);border-radius:6px;padding:8px;text-align:left;color:var(--text);font:inherit;font-size:12px;}
+.version[aria-pressed=true] {background:var(--primary-soft);color:var(--primary-text);}
+.compare {display:grid;gap:10px;min-width:0;}
+.controls {display:flex;gap:8px;flex-wrap:wrap;}.controls select {flex:1;min-width:120px;max-width:100%;}
+.columns {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.columns>div {border:1px solid var(--border);background:var(--bg-base);border-radius:8px;padding:10px;min-width:0;overflow-wrap:anywhere;max-height:420px;overflow:auto;}
+.columns h3 {font-size:13px;}.columns p {font-size:11px;color:var(--text-2);margin:6px 0;}
+.line,.added,.removed {white-space:pre-wrap;min-height:22px;padding:2px 4px;font-size:13px;}
+.added {background:var(--success-bg);color:var(--success-text);}.removed {background:var(--error-bg);color:var(--error-text);}
+.hint {background:var(--info-bg);color:var(--info-text);border-radius:8px;padding:8px;font-size:12px;}
+@media(max-width:800px){.layout{grid-template-columns:1fr;}.layout aside{max-height:130px;}}
+@media(max-width:520px){.columns{grid-template-columns:1fr;}}
+
+.controls {align-items:center;}
+.compareLabel {font-size:12px;color:var(--text-2);font-weight:600;}
+
+.version {display:grid;gap:3px;padding:9px 10px;}
+.versionTop {display:flex;align-items:center;justify-content:space-between;gap:6px;}
+.versionDate {color:var(--text-2);font-size:12px;}
+.current {border-radius:99px;background:var(--success-bg);color:var(--success-text);font-size:10px;padding:2px 6px;}
+.addCount {color:var(--success-text);}.removeCount {color:var(--error-text);}

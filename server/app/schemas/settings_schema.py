@@ -12,6 +12,13 @@ class SettingsUpdate(BaseModel):
     api_port: int | None = Field(None, ge=1, le=65535)
     data_folder: str | None = Field(None, min_length=1, max_length=260)
 
+    @field_validator("request_timeout_seconds", "max_parallel_jobs", "api_port", mode="before")
+    @classmethod
+    def reject_boolean_numbers(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("Enter a whole number.")
+        return value
+
     @field_validator("data_folder")
     @classmethod
     def validate_folder(cls, value: str | None) -> str | None:

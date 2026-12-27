@@ -10,7 +10,7 @@ Source: `Local Desktop Assistant_ The User Interface.pdf`, pages 1–4; `Lumi UI
 | One API layer, timeout/cancel/error mapping | RTK Query `apiSlice.ts` | central API unit test |
 | Shell navigation and design tokens | AppShell, preview tokens + original asset import | manual visual verification with original assets |
 | Backend unreachable, token rejected, LLM key missing | ConnectPage, AppShell status/banner polling | unit and browser cases |
-| Runtime settings and restart tags | settings controller/service and SettingsPage | settings integration test |
+| Runtime settings, restore defaults and restart tags | settings controller/service and SettingsPage | settings integration test |
 | No requests outside own backend/local client | local address allowlist, no remote assets, browser request guard | API unit and E2E tests |
 | Local token-based session (user addition) | ConnectPage, auth controller/service/repository, local session model | token validation, session API, browser flow |
 | JWT, startup verification and disconnect | JWT utils, local session DB, require_session, SessionGate | protected route, reload verification and revocation tests |

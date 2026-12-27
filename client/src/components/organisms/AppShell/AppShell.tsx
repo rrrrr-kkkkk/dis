@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../../app/store';
 import { apiSlice, friendlyError, useLogoutMutation, useStatusQuery } from '../../../app/apiSlice';
 import { forgetConnection, setTheme, signOut, updateConnectionInfo } from '../../../app/globalSlice';
@@ -74,6 +74,8 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
 
   const commands: Command[] = [
     { label: 'Settings', description: 'Open runtime settings', icon: 'settings', run: () => navigate('/settings') },
+    { label:'Tasks', description:'Open tasks', icon:'list-checks', run:()=>navigate('/tasks') },
+    { label:'Notes', description:'Open notes', icon:'sticky-note', run:()=>navigate('/notes') },
     ...extraCommands,
     { label: 'Test connection', description: 'Retry the local backend', icon: 'plug', run: () => { void status.refetch(); setDetails(true); } },
     { label: 'Light theme', description: 'Appearance', icon: 'sliders-horizontal', run: () => dispatch(setTheme('light')) },
@@ -90,7 +92,7 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
         {nav.map((group, index) => <div className={styles.group} key={index}>
           {group.map(([label, icon]) => {
             const content = <>{assetUrl('icons', icon + '.svg') ? <Icon name={icon} size={17}/> : <span className={styles.initial} aria-hidden="true">{label[0]}</span>}<span className={styles.navLabel}>{label}</span></>;
-            return label === 'Settings' ? <Link className={styles.active} key={label} to="/settings" aria-current="page" aria-label={label} title={label}>{content}</Link> :
+            return ['Settings','Tasks','Notes'].includes(label) ? <NavLink className={({isActive})=>isActive?styles.active:''} key={label} to={'/'+label.toLowerCase()} aria-label={label} title={label}>{content}</NavLink> :
               <button type="button" key={label} disabled aria-label={label} title={label + ' — available in a later milestone'}>{content}</button>;
           })}
         </div>)}

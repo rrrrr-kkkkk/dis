@@ -10,14 +10,14 @@ from app.errors.custom_exceptions import AppException
 from app.errors.error_codes import VALIDATION_ERROR
 
 
-def _error(request, status, code, message, fields=None):
-    return JSONResponse(status_code=status, content={"code": code, "message": message, "request_id": getattr(request.state, "request_id", "unknown"), "fields": fields or []})
+def _error(request, status, code, message, fields=None, details=None):
+    return JSONResponse(status_code=status, content={"code": code, "message": message, "request_id": getattr(request.state, "request_id", "unknown"), "fields": fields or [], **({"details": details} if details else {})})
 
 
 def register_exception_handlers(app: FastAPI):
     @app.exception_handler(AppException)
     async def app_error(request: Request, exc: AppException):
-        return _error(request, exc.status, exc.code, exc.message)
+        return _error(request, exc.status, exc.code, exc.message, details=exc.details)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):

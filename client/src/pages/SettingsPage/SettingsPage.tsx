@@ -14,6 +14,7 @@ import type { Command } from '../../components/organisms/CommandPalette/CommandP
 import { settingsSchema } from '../../modules/settings/settingsSchema';
 import type { SettingValue, SettingKey } from '../../types/api';
 import styles from './SettingsPage.module.scss';
+import { assetUrl } from '../../utils/assetLoader';
 
 const labels: Record<SettingKey, string> = {
   request_timeout_seconds: 'Request time-out (seconds)',
@@ -22,6 +23,16 @@ const labels: Record<SettingKey, string> = {
   max_parallel_jobs: 'Max parallel background jobs',
   api_port: 'API port',
   data_folder: 'Data folder',
+};
+
+// Match the built-in defaults in the backend settings/config modules.
+const defaultValues: Record<SettingKey, string> = {
+  request_timeout_seconds: '30',
+  log_level: 'info',
+  daily_briefing_time: '07:30',
+  max_parallel_jobs: '2',
+  api_port: '8000',
+  data_folder: 'data',
 };
 
 function SettingsForm({ rows }: { rows: SettingValue[] }) {
@@ -74,6 +85,24 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
     } catch { /* The API layer provides the error banner. */ }
   }
 
+  function resetRow(row: SettingValue) {
+    const value = defaultValues[row.key];
+    if (!row.editable || busy) return;
+    setNotice('');
+    if (row.key === 'data_folder') setFolderMessage('');
+    if (String(row.value) === value) {
+      // A reset to the already saved value cancels only this row's draft.
+      setDraft(old => {
+        const next = { ...old };
+        delete next[row.key];
+        return next;
+      });
+      setErrors(old => ({ ...old, [row.key]: '' }));
+    } else {
+      change(row.key, value);
+    }
+  }
+
   return <section className={styles.settings}>
     <div className={styles.heading}>
       <div><h1>Settings</h1><p>Change what is safe while Lumi is running. Settings that need a restart say so.</p></div>
@@ -83,7 +112,7 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
       </div>
     </div>
     {notice && <Banner tone="success">{notice}</Banner>}
-    {error && <Banner>{friendlyError(error)?.message}</Banner>}
+    {error && !notice && <Banner>{friendlyError(error)?.message}</Banner>}
     {pending && !notice && <Banner tone="warning">Restart required to apply pending settings.</Banner>}
     <div className={styles.tableCard}>
       <div className={styles.tableWrap}>
@@ -105,7 +134,21 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
               {errors[row.key] && <span id={row.key+'-error'} className={styles.error} role="alert"><Icon name="circle-alert"/>{errors[row.key]}</span>}
             </td>
             <td><Badge title={row.editable ? undefined : 'Controlled by a process-level override'}>{row.source}</Badge>{!row.editable && <Icon name="lock"/>}</td>
-            <td><Badge dot tone={row.needs_restart ? 'warning' : 'success'}>{row.pending_restart ? 'Restart pending' : row.needs_restart ? 'Needs restart' : 'Applies now'}</Badge></td>
+            <td>
+              <div className={styles.applyCell}>
+                <Badge dot tone={row.needs_restart ? 'warning' : 'success'}>{row.pending_restart ? 'Restart pending' : row.needs_restart ? 'Needs restart' : 'Applies now'}</Badge>
+                <Button
+                  variant="quiet"
+                  className={styles.resetIcon}
+                  aria-label={`Reset ${labels[row.key]} to default`}
+                  title={row.editable ? `Reset to default: ${row.key === 'log_level' ? defaultValues[row.key].toUpperCase() : defaultValues[row.key]}` : 'Controlled by a process-level override'}
+                  disabled={!row.editable || busy || (String(draft[row.key] ?? row.value) === defaultValues[row.key] && !errors[row.key])}
+                  onClick={() => resetRow(row)}
+                >
+                  {assetUrl('icons', 'rotate-ccw.svg') ? <Icon name="rotate-ccw" size={16}/> : <span aria-hidden="true">↶</span>}
+                </Button>
+              </div>
+            </td>
           </tr>)}</tbody>
         </table>
       </div>

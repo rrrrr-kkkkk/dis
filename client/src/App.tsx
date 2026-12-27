@@ -2,6 +2,8 @@ import {useEffect,type ReactNode} from 'react';
 import {Navigate,Route,Routes} from 'react-router-dom';
 import {useAppSelector} from './app/store';
 import {ConnectPage} from './pages/ConnectPage/ConnectPage';
+import {TasksPage} from './pages/TasksPage/TasksPage';
+import {NotesPage} from './pages/NotesPage/NotesPage';
 import {SettingsPage} from './pages/SettingsPage/SettingsPage';
 import {SessionGate} from './components/organisms/SessionGate/SessionGate';
 
@@ -23,6 +25,8 @@ export function App() {
   return <SessionGate><Routes>
     <Route path="/" element={<Navigate to={authenticated?'/settings':'/connect'} replace/>}/>
     <Route path="/connect" element={authenticated?<Navigate to="/settings" replace/>:<ConnectPage/>}/>
+    <Route path="/tasks" element={<RequireSession><TasksPage/></RequireSession>}/>
+    <Route path="/notes" element={<RequireSession><NotesPage/></RequireSession>}/>
     <Route path="/settings" element={<RequireSession><SettingsPage/></RequireSession>}/>
     <Route path="*" element={<Navigate to="/" replace/>}/>
   </Routes></SessionGate>;

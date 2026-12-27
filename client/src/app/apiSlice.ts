@@ -3,7 +3,7 @@ import type { ApiError, ConnectionCredentials, ConnectionInfo, SessionResponse, 
 import { normalizeBackendAddress } from '../utils/localAddress';
 import { expireSession } from './globalSlice';
 
-interface RequestArgs { path: string; method?: 'GET'|'POST'|'PATCH'|'DELETE'; body?: unknown; credentials?: ConnectionCredentials; timeoutMs?: number }
+interface RequestArgs { path: string; params?: Record<string,string>; method?: 'GET'|'POST'|'PATCH'|'DELETE'; body?: unknown; credentials?: ConnectionCredentials; timeoutMs?: number }
 interface ApiState { global: { connection: ConnectionCredentials | null; jwt: string | null; info: ConnectionInfo | null } }
 export const localBaseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async (args, api) => {
   const state = (api.getState() as ApiState).global;
@@ -11,7 +11,7 @@ export const localBaseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async
   if (!connection) return {error:{code:'NOT_CONNECTED',message:'Connect to your local backend first.'}};
   let origin: string;
   try { origin = normalizeBackendAddress(connection.address); } catch { return {error:{code:'INVALID_ADDRESS',message:'Only a local backend address is allowed.'}}; }
-  if (!/^\/api\/[a-z/]+$/.test(args.path)) return {error:{code:'INVALID_PATH',message:'The API route is not allowed.'}};
+  if (!/^\/api\/(?:[a-z]+|[0-9]+)(?:\/(?:[a-z]+|[0-9]+))*$/.test(args.path)) return {error:{code:'INVALID_PATH',message:'The API route is not allowed.'}};
   const controller = new AbortController();
   let timedOut = false;
   const abort = () => controller.abort();
@@ -21,11 +21,11 @@ export const localBaseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async
     const headers: Record<string,string> = {'X-API-Token':connection.token};
     if (state.jwt && !args.credentials) headers.Authorization = `Bearer ${state.jwt}`;
     if (args.body !== undefined) headers['Content-Type'] = 'application/json';
-    const response = await fetch(`${origin}${args.path}`, {method: args.method ?? 'GET', headers, body: args.body === undefined ? undefined : JSON.stringify(args.body), signal:controller.signal, credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer'});
+    const response = await fetch(`${origin}${args.path}${args.params ? '?' + new URLSearchParams(args.params).toString() : ''}`, {method: args.method ?? 'GET', headers, body: args.body === undefined ? undefined : JSON.stringify(args.body), signal:controller.signal, credentials:'omit', redirect:'error', cache:'no-store', referrerPolicy:'no-referrer'});
     if (response.status === 204) return {data:null};
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-      const error: ApiError = {status:response.status, code: typeof data?.code === 'string' ? data.code : 'HTTP_ERROR', message: typeof data?.message === 'string' ? data.message : 'The backend could not complete the request.', request_id: data?.request_id, fields: data?.fields};
+      const error: ApiError = {status:response.status, code: typeof data?.code === 'string' ? data.code : 'HTTP_ERROR', message: typeof data?.message === 'string' ? data.message : 'The backend could not complete the request.', request_id: data?.request_id, fields: data?.fields, details: data?.details};
       if (!args.credentials && state.jwt && (error.code === 'SESSION_EXPIRED' || error.code === 'TOKEN_REJECTED') && (api.getState() as ApiState).global.jwt === state.jwt) api.dispatch(expireSession(error.message));
       return {error};
     }
@@ -37,7 +37,7 @@ export const localBaseQuery: BaseQueryFn<RequestArgs, unknown, ApiError> = async
     return {error:{code:'UNREACHABLE',message:'Nothing answered at the backend address. Check the port, start the server and verify its CORS settings.'}};
   } finally { clearTimeout(timer); api.signal.removeEventListener('abort',abort); }
 };
-export const apiSlice = createApi({ reducerPath:'lumiApi',baseQuery:localBaseQuery,tagTypes:['Settings'],endpoints: build => ({
+export const apiSlice = createApi({ reducerPath:'lumiApi',baseQuery:localBaseQuery,tagTypes:['Settings','Records','History'],endpoints: build => ({
   connect:build.mutation<SessionResponse,ConnectionCredentials>({query:credentials=>({path:'/api/auth/session',method:'POST',credentials,timeoutMs:8000})}),
   status:build.query<ConnectionInfo,void>({query:()=>({path:'/api/auth/session',timeoutMs:8000})}),
   logout:build.mutation<null,void>({query:()=>({path:'/api/auth/session',method:'DELETE',timeoutMs:8000})}),

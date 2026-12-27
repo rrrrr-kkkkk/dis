@@ -16,8 +16,10 @@ from app.middleware.request_id_middleware import RequestIdMiddleware
 from app.modules.auth.auth_controller import router as auth_router
 from app.modules.auth.auth_service import SessionLimiter
 from app.modules.connection.connection_controller import router as connection_router
+from app.modules.notes.notes_controller import router as notes_router
 from app.modules.settings.settings_controller import router as settings_router
 from app.modules.settings.settings_service import SettingsService
+from app.modules.tasks.tasks_controller import router as tasks_router
 
 
 def create_app(config: AppConfig | None = None) -> FastAPI:
@@ -42,7 +44,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.add_middleware(RequestIdMiddleware)
     configure_cors(app, config)
     register_exception_handlers(app)
-    for router in (connection_router, auth_router, settings_router):
+    for router in (connection_router, auth_router, settings_router, tasks_router, notes_router):
         app.include_router(router)
     app.mount("/docs-assets", StaticFiles(directory=swagger_ui_path), name="docs-assets")
 

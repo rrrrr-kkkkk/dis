@@ -4,4 +4,4 @@ export interface SessionResponse extends ConnectionInfo { access_token: string; 
 export type SettingKey = 'request_timeout_seconds' | 'log_level' | 'daily_briefing_time' | 'max_parallel_jobs' | 'api_port' | 'data_folder';
 export interface SettingValue { key: SettingKey; value: string | number; source: 'env' | 'file' | 'default' | 'command'; editable: boolean; needs_restart: boolean; pending_restart: boolean }
 export type SettingsUpdate = Partial<{request_timeout_seconds:number;log_level:'debug'|'info'|'warning'|'error';daily_briefing_time:string;max_parallel_jobs:number;api_port:number;data_folder:string}>;
-export interface ApiError { code: string; message: string; status?: number; request_id?: string; fields?: {field: string; message: string}[] }
+export interface ApiError { code: string; message: string; status?: number; request_id?: string; details?: {current?: import("./records").ItemRecord}; fields?: {field: string; message: string}[] }
