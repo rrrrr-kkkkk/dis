@@ -1,17 +1,19 @@
 # M2 - Tasks, notes and history
 
-Sources: assignment PDF page 4; UI design document pages 22–25.
+Sources: `Local Desktop Assistant Backend and Agent Layer.pdf`, pages 3-4; UI assignment PDF page 4; UI design document pages 22-26; Seed Data Reference Document.
 
 | Requirement | Implementation |
 | --- | --- |
-| Backend search, sort, filters, paging | Record repository and RTK Query; literal search patterns, stable sort, up to 250 items per page |
+| Backend search, sort, filters, paging | SQLite FTS5 trigram and short literal search, stable sort, up to 250 items per page |
 | Create/edit validation | Pydantic record schemas and Zod form validation |
 | Notes save and version history | Version snapshot transaction; explicit Save; side-by-side line comparison; restore creates new version |
 | Deleted and old items | Trash and Archive tabs; restore; 30-day trash expiration |
 | Changed elsewhere | Optimistic version conflict response with current server record; keep mine, take theirs, combine |
 | Retried save never duplicates | Unique request key and payload fingerprint stored transactionally; same-key replay |
 | Long lists | Custom windowed list; bounded render count and server-side paging |
-| Data seed | Opt-in local sample command; no runtime hardcoded data |
+| Data seed | Opt-in fictional demo and original JSON importer; no runtime hardcoded data |
+| Persistent entities and linking | DataRepository, typed event/conversation/message/workflow/memory storage; conversation cascade and linked version cleanup |
+| Unified search | Repository-level search across active tasks, notes and messages |
 
 ## API
 
@@ -24,14 +26,16 @@ All routes use both local access token and JWT. `/api/tasks` and `/api/notes` su
 - SQLite is the target database. A serialized write transaction protects version and request-key checks. Idempotency responses and note snapshots are stored in the local database. Expired trash is hidden immediately and purged, including snapshot content, on the next successful record write.
 - Drafts and uncertain request keys are kept in sessionStorage for the same tab and backend address. Closing the tab ends draft recovery. The backend holds saved records. The user must confirm discarding an unsaved draft in an in-app dialog. An uncertain save must be retried before discarding its request key.
 - Task due times use IST; the calendar/time-zone helper and recurrence belong to M3.
-- The separate assignment seed guide was not present in the reference directory. The opt-in seed script uses explicitly labeled synthetic development data.
+- Seed PDF examples are available, but the original complete JSON files are not. The opt-in demo fixtures are explicitly fictional; see SEED_DATA.md.
+
+- Retention maintenance from `server/`: `python -m app.modules.data.retention` previews expired rows; adding `--apply` deletes eligible trash and linked history. Active and archived records are retained. Use a backup before applying permanent cleanup. Later-milestone backup erasure is not included.
 - Original icon, illustration, and font files are required for final asset fidelity. The UI uses existing local asset loader and token-based fallback.
 - Optional keyboard shortcuts and delete undo are not required for M2; trash restoration is available.
 
 ## UI checks
 
 - Page 23 uses inline title, project and one optional tag (up to 100 characters), with a document preview and click-to-edit text. Headings and numbered lists use simple plain-text markers; no external editor library or HTML injection. Tags are persisted, included in history and conflict resolution, and searchable by the backend. Existing records have an empty tag.
-- Revision 0004_note_tag adds the optional tag column. Legacy request fingerprints remain compatible for empty tags. In-flight manual save preserves newer edits.
+- Revision `b8f20a7504a2` includes the optional tag column. Revision `0005_m2_data_layer` adds storage, search indexes and existing-record history backfill without changing the original revisions. Legacy request fingerprints remain compatible for empty tags. In-flight manual save preserves newer edits.
 
 - Notes tabs display backend counts independent of the active search; page links request a new backend page.
 - Trash, version restore and draft discard use themed confirmation dialogs with keyboard cancellation. Successful actions show an inline status message.

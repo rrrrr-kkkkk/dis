@@ -72,6 +72,12 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
     }
   }
 
+  function changeAddress() {
+    dispatch(signOut());
+    dispatch(apiSlice.util.resetApiState());
+    navigate('/connect', { replace: true });
+  }
+
   const commands: Command[] = [
     { label: 'Settings', description: 'Open runtime settings', icon: 'settings', run: () => navigate('/settings') },
     { label:'Tasks', description:'Open tasks', icon:'list-checks', run:()=>navigate('/tasks') },
@@ -86,6 +92,7 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
   ];
 
   return <div className={styles.shell}>
+    <a className={styles.skipLink} href="#main-content">Skip to content</a>
     <aside className={styles.rail} aria-label="Application sidebar">
       <div className={styles.brand}><Brand compactAtNarrow/></div>
       <nav aria-label="Main navigation">
@@ -117,16 +124,16 @@ export function AppShell({ title, children, extraCommands = [] }: { title: strin
           <strong>{statusLabel}</strong><p>{address}</p>
           {llmMissing && <p>LLM key missing.</p>}{modelMissing && <p>Model configuration is incomplete.</p>}{error && <p>{error.message}</p>}
           <Button variant="secondary" onClick={() => status.refetch()}>Retry now</Button>
-          <Button variant="quiet" disabled={disconnecting} onClick={()=>void endSession()}>Update token</Button><Button variant="quiet" disabled={disconnecting} onClick={()=>void endSession(true)}>Forget this token</Button>
+          <Button variant="quiet" onClick={changeAddress}>Change address</Button><Button variant="quiet" disabled={disconnecting} onClick={()=>void endSession()}>Update token</Button><Button variant="quiet" disabled={disconnecting} onClick={()=>void endSession(true)}>Forget this token</Button>
         </section>}
       </header>
       <div className={styles.bannerSlot}>
-        {error ? <Banner tone={statusTone === 'warning' ? 'warning' : 'error'} action={error.code === 'TOKEN_REJECTED' ? <Button variant="quiet" onClick={()=>void endSession()}>Update token</Button> : <Button variant="secondary" onClick={() => status.refetch()}>Retry now</Button>}>
+        {error ? <Banner tone={statusTone === 'warning' ? 'warning' : 'error'} action={error.code === 'TOKEN_REJECTED' ? <Button variant="quiet" onClick={()=>void endSession()}>Update token</Button> : <div className={styles.bannerActions}><Button variant="secondary" onClick={() => status.refetch()}>Retry now</Button><Button variant="quiet" onClick={changeAddress}>Change address</Button></div>}>
           <strong>{statusLabel}.</strong> {error.message}
         </Banner> : llmMissing ? <Banner tone="warning"><strong>The LLM key is missing.</strong> Set LLM_API_KEY in the backend environment file and restart.</Banner> : modelMissing ?
           <Banner tone="warning"><strong>The model is not configured.</strong> Set LLM_PROVIDER, LLM_BASE_URL and LLM_MODEL, then restart the backend.</Banner> : null}
       </div>
-      <main className={styles.content}>{children}</main>
+      <main id="main-content" tabIndex={-1} className={styles.content}>{children}</main>
     </div>
     {paletteOpen && <CommandPalette commands={commands} onClose={() => { setPaletteOpen(false); searchButton.current?.focus(); }}/>}
   </div>;

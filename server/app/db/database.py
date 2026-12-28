@@ -9,6 +9,8 @@ from app.config.app_config import SERVER_DIR
 
 def database_url(raw: str) -> str:
     url = make_url(raw)
+    if url.get_backend_name() != "sqlite" or url.host or url.username or url.password or url.query:
+        raise ValueError("Only local SQLite database URLs are supported.")
     if url.get_backend_name() == "sqlite" and url.database not in (None, "", ":memory:"):
         path = Path(url.database)
         if not path.is_absolute():

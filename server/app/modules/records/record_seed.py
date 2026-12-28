@@ -44,7 +44,7 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.count <= 3000:
         parser.error("--count must be between 1 and 3000")
-    engine = build_engine(get_config().database_url)
+    engine = build_engine(get_config().effective_database_url)
     try:
         with Session(engine) as db:
             print(f"Created {seed_records(db, args.count)} demonstration records.")

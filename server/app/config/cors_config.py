@@ -9,5 +9,5 @@ def configure_cors(app: FastAPI, config: AppConfig) -> None:
         CORSMiddleware, allow_origins=config.cors_origins, allow_credentials=False,
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "X-API-Token", "Authorization"],
-        expose_headers=["X-Request-ID"],
+        expose_headers=["X-Request-ID", "X-Run-ID"],
     )

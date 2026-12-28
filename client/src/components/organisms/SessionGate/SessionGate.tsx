@@ -1,6 +1,6 @@
 import {useEffect,type ReactNode} from 'react';
 import {apiSlice,friendlyError,useStatusQuery} from '../../../app/apiSlice';
-import {forgetConnection,verifySession} from '../../../app/globalSlice';
+import {forgetConnection,signOut,verifySession} from '../../../app/globalSlice';
 import {useAppDispatch,useAppSelector} from '../../../app/store';
 import {connectionInfoSchema} from '../../../modules/connection/connectionSchema';
 import {Brand} from '../../atoms/Brand/Brand';
@@ -40,6 +40,7 @@ export function SessionGate({children}:{children:ReactNode}) {
         <Banner tone={error?.code==='TIMEOUT'?'warning':'error'}>{error?.message??'The backend returned an unexpected session response.'}</Banner>
         <p>Retrying every 5 seconds. Your saved session has not been cleared.</p>
         <Button variant="secondary" disabled={status.isFetching} onClick={()=>void status.refetch()}>{status.isFetching?'Retrying.':'Retry now'}</Button>
+        <Button variant="quiet" onClick={()=>{dispatch(signOut());dispatch(apiSlice.util.resetApiState());}}>Change backend address</Button>
         <Button variant="quiet" onClick={forget}>Forget this token</Button>
       </> : <>
         <h1 id="session-heading">Verifying session</h1>

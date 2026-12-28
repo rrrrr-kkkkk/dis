@@ -38,15 +38,12 @@ class RecordService:
 
     def history(self, record_id):
         self.get(record_id)
-        if self.kind != "notes":
-            raise AppException(404, "HISTORY_UNAVAILABLE", "History is available for notes.")
         versions = self.db.scalars(select(NoteVersion).where(NoteVersion.record_id == record_id).order_by(NoteVersion.version.desc())).all()
         return [{"version": v.version, "created_at": v.created_at, "data": json.loads(v.snapshot)} for v in versions]
 
     def snapshot(self, record):
-        if self.kind == "notes":
-            data = RecordInput.model_validate(record, from_attributes=True).model_dump_json()
-            self.db.add(NoteVersion(record_id=record.id, version=record.version, snapshot=data, created_at=record.updated_at))
+        data = RecordInput.model_validate(record, from_attributes=True).model_dump_json()
+        self.db.add(NoteVersion(record_id=record.id, version=record.version, snapshot=data, created_at=record.updated_at))
 
     def mutate(self, operation, record_id, payload):
         # SQLite serializes writers before checking the idempotency key/version.
@@ -91,8 +88,8 @@ class RecordService:
                 if (payload.state is None) == (payload.restore_version is None):
                     raise AppException(422, "VALIDATION_ERROR", "Choose exactly one action.")
                 if payload.restore_version is not None:
-                    if self.kind != "notes" or record.state != "active":
-                        raise AppException(422, "VALIDATION_ERROR", "Restore an active note version.")
+                    if record.state != "active":
+                        raise AppException(422, "VALIDATION_ERROR", "Restore an active record version.")
                     saved = self.db.scalar(select(NoteVersion).where(NoteVersion.record_id == record.id, NoteVersion.version == payload.restore_version))
                     if not saved:
                         raise AppException(404, "VERSION_NOT_FOUND", "This version does not exist.")

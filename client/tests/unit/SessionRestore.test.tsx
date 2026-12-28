@@ -105,3 +105,13 @@ it('removes the persisted JWT on disconnect and all credentials on forget',()=>{
   store.dispatch(forgetConnection());
   expect(sessionStorage.getItem('lumi.connection')).toBeNull();
 });
+
+it('allows changing an offline backend address without forgetting the local access token',async()=>{
+  vi.stubGlobal('fetch',vi.fn().mockRejectedValue(new Error('offline')));
+  const store=renderReload();
+  await screen.findByRole('heading',{name:'Backend not reachable'});
+  await userEvent.setup().click(screen.getByRole('button',{name:'Change backend address'}));
+  expect(await screen.findByRole('heading',{name:'Connect to Lumi'})).toBeTruthy();
+  expect(store.getState().global.jwt).toBeNull();
+  expect(store.getState().global.connection?.token).toBe(connection.token);
+});

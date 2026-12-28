@@ -36,3 +36,16 @@
 .applyCell { display:flex; align-items:center; justify-content:space-between; gap:6px; }
 .applyCell .resetIcon { min-width:28px; min-height:28px; width:28px; height:28px; padding:2px; flex:none; border-radius:6px; color:var(--text-2); }
 .applyCell .resetIcon:hover:not(:disabled) { color:var(--primary-text); }
+
+@media(max-width:640px) {
+  .tableWrap { overflow:visible; }
+  .table { min-width:0; width:100%; display:block; }
+  .table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .table tbody { display:block; }
+  .table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); height:auto; padding:8px; border-bottom:1px solid var(--border); }
+  .table tbody th,.table td { min-width:0; width:auto; border:0; padding:5px 8px; }
+  .table tbody th,.table td:nth-child(2) { grid-column:1/-1; min-width:0; width:auto; }
+  .folderField input { min-width:0; }
+  .settingHint { overflow-wrap:anywhere; }
+  .applyCell { flex-wrap:wrap; justify-content:flex-end; }
+}

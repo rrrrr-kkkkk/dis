@@ -46,6 +46,8 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
   const status = useStatusQuery();
   const dirty = Object.keys(draft).length > 0;
   const pending = rows.some(row => row.pending_restart);
+  const pendingPort = rows.find(row => row.key === 'api_port' && row.pending_restart);
+  const pendingFolder = rows.find(row => row.key === 'data_folder' && row.pending_restart);
   const busy = isLoading || choosingFolder;
 
   function change(key: SettingKey, value: string) {
@@ -60,7 +62,7 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
       const result = await chooseFolder().unwrap();
       if (result.path !== null) {
         change('data_folder', result.path);
-        setFolderMessage('Folder selected. Save changes to apply after restart.');
+        setFolderMessage('Folder selected. Save changes to apply after restart. You can reuse a previous Lumi data folder.');
       } else {
         setFolderMessage('No folder selected.');
       }
@@ -113,7 +115,10 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
     </div>
     {notice && <Banner tone="success">{notice}</Banner>}
     {error && !notice && <Banner>{friendlyError(error)?.message}</Banner>}
-    {pending && !notice && <Banner tone="warning">Restart required to apply pending settings.</Banner>}
+    {pending && <Banner tone="warning"><strong>Restart required.</strong> Stop the backend with Ctrl+C and start it again.
+      {pendingPort && <p>Start with <code>python -m app.run</code> (without --port), then reconnect using port {pendingPort.value}.</p>}
+      {pendingFolder && <p>Latest managed data will be copied to {pendingFolder.value}. The original and any previous destination snapshot are preserved.</p>}
+    </Banner>}
     <div className={styles.tableCard}>
       <div className={styles.tableWrap}>
         <table className={styles.table}>
@@ -131,6 +136,8 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
                   {row.key==='data_folder' && <Button variant="secondary" className={styles.browse} disabled={!row.editable || busy} onClick={browseFolder}><Icon name="folder-open" size={16}/>{choosingFolder?'Choosing…':'Browse'}</Button>}
                 </div>}
               {row.key==='data_folder' && folderMessage && <p className={styles.settingHint} role="status">{folderMessage}</p>}
+              {row.pending_restart && row.active_value != null && <p className={styles.settingHint}>Currently using: {row.active_value}</p>}
+              {!row.editable && <p className={styles.settingHint}>{row.key === 'api_port' ? 'Remove the API_PORT shell override and start without --port to edit this setting.' : 'Controlled by a process override. Remove the override and restart to edit.'}</p>}
               {errors[row.key] && <span id={row.key+'-error'} className={styles.error} role="alert"><Icon name="circle-alert"/>{errors[row.key]}</span>}
             </td>
             <td><Badge title={row.editable ? undefined : 'Controlled by a process-level override'}>{row.source}</Badge>{!row.editable && <Icon name="lock"/>}</td>
@@ -159,6 +166,15 @@ function SettingsForm({ rows }: { rows: SettingValue[] }) {
 export function SettingsPage() {
   const settings = useSettingsQuery();
   const status = useStatusQuery();
+  const waitingForRestart = settings.data?.some(row => row.pending_restart) ?? false;
+  const lastSettingsRefresh = useRef<number | undefined>(undefined);
+  // Reuse the existing connection heartbeat to clear pending state after restart.
+  // Normal settings do not need a separate polling interval.
+  useEffect(() => {
+    if (!status.isSuccess || !status.fulfilledTimeStamp || lastSettingsRefresh.current === status.fulfilledTimeStamp) return;
+    lastSettingsRefresh.current = status.fulfilledTimeStamp;
+    if (waitingForRestart || settings.isError) void settings.refetch();
+  }, [status.isSuccess, status.fulfilledTimeStamp, waitingForRestart, settings.isError, settings.refetch]);
   const [connectionMessage, setConnectionMessage] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -193,7 +209,7 @@ export function SettingsPage() {
     },
   }));
   async function testConnection() {
-    try { await status.refetch().unwrap(); setConnectionMessage('Connection successful.'); }
+    try { await status.refetch().unwrap(); void settings.refetch(); setConnectionMessage('Connection successful.'); }
     catch (cause) { setConnectionMessage(friendlyError(cause)?.message ?? 'Connection failed.'); }
   }
   const sideCards = <>

@@ -24,3 +24,11 @@ playwright-report/
 Thumbs.db
 .idea/
 .vscode/
+**/observability/runs/
+**/settings.json
+**/.lumi-*.tmp
+**/.lumi-env-*
+**/.lumi-data-relocation.json
+**/.lumi-relocation-complete.json
+**/.lumi-relocation-*/
+seed-data/

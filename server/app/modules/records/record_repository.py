@@ -1,8 +1,9 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, text
 from sqlalchemy.orm import Session
 
+from app.db.fts import literal_query
 from app.models.record_model import Record
 
 
@@ -16,7 +17,11 @@ class RecordRepository:
             cutoff = (datetime.now(UTC) - timedelta(days=30)).isoformat()
             base.append(Record.deleted_at >= cutoff)
         filters = list(base)
-        if q:
+        if len(q) >= 3:
+            # MATCH is parameterized; quotes make punctuation and operators literal.
+            columns = "{title content project tag}" if kind == "notes" else "{title content}"
+            filters.append(text("records.id IN (SELECT rowid FROM record_search WHERE record_search MATCH :fts_query)").bindparams(fts_query=columns + " : " + literal_query(q)))
+        elif q:
             matches = [Record.title.icontains(q, autoescape=True), Record.content.icontains(q, autoescape=True)]
             if kind == "notes":
                 matches.extend([Record.tag.icontains(q, autoescape=True), Record.project.icontains(q, autoescape=True)])
@@ -43,12 +48,11 @@ class RecordRepository:
             return self.db.scalar(select(func.count()).select_from(Record).where(*conditions)) or 0
         items = self.db.scalars(select(Record).where(*filters).order_by(*ordering).offset((page - 1)*limit).limit(limit)).all()
         projects = self.db.scalars(select(Record.project).where(Record.kind == kind, Record.project != "").distinct().order_by(Record.project)).all()
-        active = [Record.kind == kind, Record.state == "active"]
         cutoff = (datetime.now(UTC) - timedelta(days=30)).isoformat()
-        counts = {
-            "active": count(active),
-            "pinned": count([*active, Record.pinned.is_(True)]),
-            "archived": count([Record.kind == kind, Record.state == "archived"]),
-            "trash": count([Record.kind == kind, Record.state == "trash", Record.deleted_at >= cutoff]),
-        }
-        return items, count(filters), count([*active, Record.status == "open"]), count(base), projects, counts
+        # All tab counts use one scan rather than five separate count queries.
+        active = Record.state == "active"
+        conditions = (active, active & Record.pinned.is_(True), Record.state == "archived",
+                      (Record.state == "trash") & (Record.deleted_at >= cutoff), active & (Record.status == "open"))
+        values = self.db.execute(select(*(func.count(case((condition, 1))) for condition in conditions)).where(Record.kind == kind)).one()
+        counts = dict(zip(("active", "pinned", "archived", "trash"), values[:4]))
+        return items, count(filters), values[4], counts[state], projects, counts

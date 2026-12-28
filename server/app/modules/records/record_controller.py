@@ -42,9 +42,8 @@ def record_router(kind: Literal["tasks", "notes"]) -> APIRouter:
     def action(record_id: RecordId, payload: RecordAction, db: DbSession):
         return RecordService(db, kind).mutate("action", record_id, payload)
 
-    if kind == "notes":
-        @router.get("/{record_id}/history", response_model=list[VersionOutput])
-        def history(record_id: RecordId, db: DbSession):
-            return RecordService(db, kind).history(record_id)
+    @router.get("/{record_id}/history", response_model=list[VersionOutput])
+    def history(record_id: RecordId, db: DbSession):
+        return RecordService(db, kind).history(record_id)
 
     return router

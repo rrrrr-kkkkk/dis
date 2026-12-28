@@ -34,6 +34,7 @@ class SettingValue(BaseModel):
     editable: bool
     needs_restart: bool
     pending_restart: bool = False
+    active_value: str | int | None = None
 
 
 class FolderSelectionResponse(BaseModel):

@@ -5,13 +5,16 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
+
+from app.config.config_validation import validate_env_keys
 
 SERVER_DIR = Path(__file__).resolve().parents[2]
 ROOT_DIR = SERVER_DIR.parent
 
 
 class AppConfig(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore", hide_input_in_errors=True)
 
     app_name: str = "Lumi"
     app_env: Literal["development", "test", "production"] = "development"
@@ -68,9 +71,26 @@ class AppConfig(BaseSettings):
     def normalize_log_level(cls, value):
         return value.lower() if isinstance(value, str) else value
 
+    @field_validator("database_url")
+    @classmethod
+    def local_database_only(cls, value: str) -> str:
+        try:
+            url = make_url(value)
+            if url.get_backend_name() != "sqlite" or url.host or url.username or url.password or url.query:
+                raise ValueError
+        except Exception:
+            raise ValueError("Use a local SQLite database URL without credentials or query parameters.") from None
+        return value
+
     @property
     def data_path(self) -> Path:
         return (SERVER_DIR / self.data_folder).resolve()
+
+    @property
+    def effective_database_url(self) -> str:
+        if self.database_url == "sqlite:///./data/lumi.db":
+            return f"sqlite:///{(self.data_path / 'lumi.db').as_posix()}"
+        return self.database_url
 
     @property
     def llm_key_configured(self) -> bool:
@@ -83,4 +103,5 @@ class AppConfig(BaseSettings):
 
 @lru_cache
 def get_config() -> AppConfig:
+    validate_env_keys(ROOT_DIR / ".env", AppConfig.model_fields)
     return AppConfig()

@@ -16,7 +16,7 @@ function snippet(value:string,query:string){const at=query?value.toLocaleLowerCa
 export function RecordList({kind,items,query,selected,onOpen,onRestore,onToggle,disabled}:{kind:RecordKind;items:ItemRecord[];query:string;selected:number|undefined;onOpen:(item:ItemRecord)=>void;onRestore:(item:ItemRecord)=>void;onToggle:(item:ItemRecord)=>void;disabled:boolean}){
  return <div className={styles.list}>
    {kind==='tasks'&&<div className={styles.head}><span>Task</span><span>Project</span><span>Due</span><span>Priority</span></div>}
-   <WindowedList items={items} rowHeight={kind==='tasks'?52:82} render={item=><div className={styles.row} data-kind={kind} data-active={selected===item.id} data-done={item.status==='done'}>
+   <WindowedList items={items} getKey={item=>item.id} rowHeight={kind==='tasks'?52:82} render={item=><div className={styles.row} data-kind={kind} data-active={selected===item.id} data-done={item.status==='done'}>
      {kind==='tasks'?<>
        <div className={styles.titleCell}>
          <button className={styles.check} disabled={disabled||item.state!=='active'} aria-label={item.status==='done'?'Mark open':'Mark done'} aria-pressed={item.status==='done'} onClick={()=>onToggle(item)}>{item.status==='done'?'✓':''}</button>

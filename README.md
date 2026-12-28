@@ -6,7 +6,7 @@ Milestone 1 (connection and settings) and Milestone 2 (tasks, notes and history)
 
 ## 1. Prerequisites
 
-- Python 3.11+
+- Python 3.13 (tested), with SQLite FTS5/trigram support
 - Node.js 20.19+ and npm
 - PowerShell on Windows
 
@@ -17,7 +17,7 @@ Open PowerShell in the project root and run:
 ```powershell
 python scripts/setup_env.py
 python -m venv server/.venv
-& ./server/.venv/Scripts/python.exe -m pip install -r server/requirements-dev.txt
+& ./server/.venv/Scripts/python.exe -m pip install -r server/requirements-lock.txt
 cd client
 npm ci
 cd ..
@@ -35,7 +35,9 @@ cd server
 & ./.venv/Scripts/python.exe -m alembic current
 ```
 
-The expected revision is `0004_note_tag (head)`. Keep the existing migration files and back up your database before future migrations. When models change, run `& ./.venv/Scripts/python.exe -m alembic revision --autogenerate -m "schema update"` from `server/`, review the revision, and run upgrade head.
+The migration history is `b5911aa664c6` (initial schema), `b8f20a7504a2` (tasks, notes and tags), then `0005_m2_data_layer` (persistent M2 storage and search). The expected current revision is `0005_m2_data_layer (head)`.
+
+Check schema alignment with `& ./.venv/Scripts/python.exe -m alembic check`. Keep applied migration files unchanged; do not run `alembic init` or create another initial revision. Back up an existing database before upgrading. When models change in the future, generate and review a new revision before applying it.
 
 ## 4. Run the application
 
@@ -70,7 +72,11 @@ The JWT is verified after a reload. No email or password is required. The API do
 - **Notes:** Edit freely, then click Save to create a version. Drafts remain in the browser session until saved or discarded. Click the document text to edit; use # for headings and 1. for numbered steps. Project and tag are editable badges. Use History to compare or restore older versions. Resolve conflicts with Keep mine, Take theirs or Combine.
 - **Ctrl+K:** Open the command palette.
 
-Changing the data folder does not move existing files or change `DATABASE_URL`.
+Port and data-folder changes take effect after restarting the backend. Save the changes, stop the backend with Ctrl+C, then run the backend command again. If the port changed, select **Change address** on the connection warning and connect to the new address with the same local token.
+
+Choose a new, empty, or previously used Lumi data folder. Lumi copies the latest default SQLite database, settings and managed files at restart. The original remains intact; when returning to a previous folder, its old contents are backed up in a sibling `.lumi-relocation-backup-*` directory. Unrelated non-empty folders are rejected. A custom `DATABASE_URL` stays independent. If editing the path directly in `.env`, move or back up the original data manually before startup. Use `python -m app.run` without `--port` to keep the port editable in Settings.
+
+Configuration precedence: command line, process environment, `.env`, settings file, built-in defaults. Safe settings reload without restart. Process overrides are read-only in Settings. Logs and run summaries are stored in `<data_folder>/logs/` and `<data_folder>/observability/runs/`.
 
 ## 6. Optional configuration
 
@@ -80,11 +86,7 @@ No LLM is needed for M1 or M2. Model integrations are planned for later mileston
 
 Place the supplied icons, illustrations, brand files and tokens in their matching folders under `client/src/assets/`. Keep the original filenames and restart Vite. Install the supplied Inter font locally if available. Lumi does not download assets.
 
-Optional sample data (run from `server/` on a development database):
-
-```powershell
-& ./.venv/Scripts/python.exe -m app.modules.records.record_seed --count 25
-```
+For an isolated demo database, original JSON validation, and the Swagger authorization and API examples, see [Seed data and Swagger](docs/SEED_DATA.md). Seed data is never added automatically at startup.
 
 ## 7. Test the project
 
@@ -92,8 +94,10 @@ Optional sample data (run from `server/` on a development database):
 
 ```powershell
 & ./.venv/Scripts/python.exe -m pytest -q
-& ./.venv/Scripts/python.exe -m ruff check app tests
+& ./.venv/Scripts/python.exe -m ruff check app tests migrations
 ```
+
+Migration tests use a temporary SQLite database and do not require the runtime `.env` or an existing application database. To run only the migration tests, use `python -m pytest -q tests/integration/test_migrations.py`. Keep the complete revision chain in `migrations/versions/` under version control.
 
 **Frontend** (from `client/`):
 
@@ -114,8 +118,9 @@ For browser tests, install Chromium once with `npx playwright install chromium`,
 | Port already in use | Stop the previous server or change the port in `.env`. |
 | Save returns 422 after an update | Stop the old backend, run migrations, and restart it. |
 | Missing database tables | Run Alembic upgrade head from `server/`. |
+| Cannot locate a revision | Compare `alembic current` with the committed migration history. Restore missing revisions; do not regenerate or stamp the database blindly. |
 | Missing icons | Check the original assets folder and restart Vite. |
-| API error | Check `server/logs/app.log` using the request ID. |
+| API error | Check `<data_folder>/logs/app.log` using the request ID. |
 
 ## Project structure
 
@@ -124,4 +129,4 @@ For browser tests, install Chromium once with `npx playwright install chromium`,
 - `scripts/` - Environment setup.
 - `docs/` - Requirements and verification.
 
-For more details, see [M1 requirements](docs/M1_REQUIREMENTS.md), [M2 requirements](docs/M2_REQUIREMENTS.md) and [verification results](docs/VERIFICATION.md).
+For the complete requirement mapping, see [M1-M2 acceptance](docs/M1_M2_ACCEPTANCE.md), [verification results](docs/VERIFICATION.md), [plan](docs/M1_M2_PLAN.md) and [gap log](docs/GAP_LOG.md).

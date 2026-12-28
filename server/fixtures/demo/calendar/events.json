@@ -1,0 +1,1 @@
+{"owner":"Demo user","default_timezone":"Asia/Kolkata","events":[{"id":"demo-event-01","title":"Overnight review","start":"2026-12-29T23:30:00","end":"2026-12-30T00:30:00","timezone":"Asia/Kolkata","location":"Local workspace","attendees":[],"recurrence":null,"notes":"Fictional storage fixture; no calendar API is enabled."}]}

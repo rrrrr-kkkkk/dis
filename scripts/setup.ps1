@@ -6,7 +6,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Environment setup failed' }
     python -m venv server/.venv
     if ($LASTEXITCODE -ne 0) { throw 'Virtual environment setup failed' }
-    & ./server/.venv/Scripts/python.exe -m pip install -r server/requirements-dev.txt
+    & ./server/.venv/Scripts/python.exe -m pip install -r server/requirements-lock.txt
     if ($LASTEXITCODE -ne 0) { throw 'Server dependencies failed to install' }
     Push-Location client
     try {

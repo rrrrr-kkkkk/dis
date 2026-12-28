@@ -1,9 +1,11 @@
 import argparse
 import os
+import sys
 
 import uvicorn
 
-from app.config.app_config import get_config
+from app.config.app_config import ROOT_DIR, get_config
+from app.config.data_relocation import MARKER, apply
 
 
 def main():
@@ -15,9 +17,14 @@ def main():
             parser.error("--port must be between 1 and 65535")
         os.environ["API_PORT"] = str(args.port)
         os.environ["LUMI_CLI_FIELDS"] = "api_port"
-    config = get_config()
+    try:
+        config = get_config()
+        apply(ROOT_DIR / MARKER, config.data_path)
+    except (ValueError, OSError) as exc:
+        print(f"Configuration error: {exc}", file=sys.stderr)
+        return 1
     uvicorn.run("app.main:create_app", factory=True, host=config.api_host, port=config.api_port, access_log=False)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

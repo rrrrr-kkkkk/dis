@@ -17,6 +17,7 @@ class Record(Base):
     status: Mapped[str] = mapped_column(String(8))
     pinned: Mapped[bool]
     tag: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    source_metadata: Mapped[str | None] = mapped_column(Text, nullable=True)
     version: Mapped[int]
     state: Mapped[str] = mapped_column(String(8), index=True)
     updated_at: Mapped[str] = mapped_column(String(32), index=True)

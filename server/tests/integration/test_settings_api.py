@@ -68,3 +68,52 @@ def test_settings_reject_invalid_field_values_without_mutating(client, auth_head
     ]:
         assert client.patch("/api/settings", json=data, headers=auth_headers).status_code == 422, data
     assert client.get("/api/settings", headers=auth_headers).json() == before
+
+
+def test_restart_only_path_and_port_are_staged(client, auth_headers, tmp_path):
+    from app.config.data_relocation import MARKER
+
+    service = client.app.state.settings_service
+    source = service.config.data_path
+    target = tmp_path / "new workspace"
+    result = client.patch("/api/settings", headers=auth_headers, json={"api_port": 8081, "data_folder": str(target)})
+    assert result.status_code == 200, result.text
+    rows = {row["key"]: row for row in result.json()}
+    assert rows["api_port"]["active_value"] == 8000 and rows["api_port"]["pending_restart"]
+    assert rows["data_folder"]["active_value"] == str(source) and rows["data_folder"]["pending_restart"]
+    assert (service.env_path.parent / MARKER).is_file()
+    assert not target.exists()
+    assert client.patch("/api/settings", headers=auth_headers, json={"data_folder": str(source), "api_port": 8000}).status_code == 200
+    assert not (service.env_path.parent / MARKER).exists()
+
+
+def test_invalid_runtime_config_keeps_last_valid_value(client, auth_headers):
+    service = client.app.state.settings_service
+    service.env_path.write_text("REQUEST_TIMEOUT_SECONDS=45\n", encoding="utf-8")
+    assert next(row for row in service.list() if row.key == "request_timeout_seconds").value == 45
+    service.env_path.write_text("REQUEST_TIMEOUT_SECONDS=bad\n", encoding="utf-8")
+    assert next(row for row in service.list() if row.key == "request_timeout_seconds").value == 45
+    assert client.patch("/api/settings", headers=auth_headers, json={"log_level": "warning"}).status_code == 422
+
+
+def test_port_can_be_changed_repeatedly_after_restart(tmp_path, monkeypatch):
+    from app.config.app_config import AppConfig
+    from app.modules.settings.settings_service import SettingsService
+    from app.schemas.settings_schema import SettingsUpdate
+
+    monkeypatch.delenv("API_PORT", raising=False)
+    monkeypatch.delenv("LUMI_CLI_FIELDS", raising=False)
+    monkeypatch.setattr("app.modules.settings.settings_service.ROOT_DIR", tmp_path)
+    env = tmp_path / ".env"
+    env.write_text("API_PORT=8000\n", encoding="utf-8")
+
+    def restart():
+        return SettingsService(AppConfig(_env_file=env, local_api_token="t" * 40, jwt_secret="j" * 40, data_folder=tmp_path / "data", app_env="development"))
+
+    service = restart()
+    for old, new in ((8000, 8081), (8081, 8082), (8082, 8000)):
+        row = next(row for row in service.update(SettingsUpdate(api_port=new)) if row.key == "api_port")
+        assert row.editable and row.pending_restart and row.active_value == old and row.value == new
+        service = restart()
+        row = next(row for row in service.list() if row.key == "api_port")
+        assert row.editable and not row.pending_restart and row.value == new

@@ -11,5 +11,6 @@ line-length = 100
 select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.ruff.lint.per-file-ignores]
-# Preserve the original applied revision without changing its source.
-"migrations/versions/0001_initial_auth.py" = ["I001"]
+# Preserve the original generated revisions without changing their source.
+"migrations/versions/b5911aa664c6_initial_schema.py" = ["I001"]
+"migrations/versions/b8f20a7504a2_describe_schema_change.py" = ["I001"]

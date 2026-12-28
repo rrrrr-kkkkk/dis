@@ -1,6 +1,6 @@
 # M1 — App foundation and connection
 
-Source: `Local Desktop Assistant_ The User Interface.pdf`, pages 1–4; `Lumi UI Design Document (Complete Pages 1-62) (1).html`, design system and Connect, App Shell, Runtime Settings; `Lumi Project Architecture & Setup Guide.md`; `Lumi Assets Folder Guide & Dynamic Usage Policy.html`.
+Source: `Local Desktop Assistant Backend and Agent Layer.pdf`, pages 1-3; `Local Desktop Assistant_ The User Interface.pdf`, pages 1-4; `Lumi UI Design Document (Complete Pages 1-62) (1).html`, design system and Connect, App Shell, Runtime Settings; architecture and assets guides.
 
 | Requirement | Implementation | Verification target |
 | --- | --- | --- |
@@ -17,6 +17,9 @@ Source: `Local Desktop Assistant_ The User Interface.pdf`, pages 1–4; `Lumi UI
 | Alembic migrations | migrations/env and versioned revisions | upgrade/downgrade test |
 | Log rotation and structured errors | logging_config, request middleware, exception handlers | log inspection, request ID/API tests |
 | Optional theme | Light/Dark/System selection | visual check |
+| Configuration precedence and local data | Config validation, SettingsService and staged relocation | Invalid input, portability and pending restart tests |
+| Observability | Local Observer and request middleware | Technical run metadata and privacy test |
+| Dependency pinning | requirements-lock.txt and package-lock.json | Setup and dependency checks |
 
 ## Decisions and boundaries
 

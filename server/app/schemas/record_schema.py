@@ -52,7 +52,9 @@ class TaskInput(RecordInput):
 
 
 class RecordWrite(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", json_schema_extra={"examples": [{
+        "request_key": "swagger-create-demo-001", "data": {"title": "Demo project review", "content": "Check the local test results.", "project": "Demo", "priority": "medium"}
+    }]})
     request_key: str = Field(min_length=16, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     version: int | None = Field(default=None, ge=1, strict=True)
     data: RecordInput
